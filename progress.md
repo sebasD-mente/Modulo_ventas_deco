@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-20 20:12
-**Session ID:** sesion-036 (Implementación y Certificación `feat-025`: Selector de Cambio de Tamaño de Póster en Editar Venta de Mostrador con Recálculo Reactivo y Transaccional)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..025` en `done`)
+**Last Updated:** 2026-11-20 20:33
+**Session ID:** sesion-037 (Planificación y Declaración en Arnés `feat-026` y `feat-027`: Reconciliación Autoritativa de Borrados con Web Deco Vintage, Botón `'Archivar'`, Contador Exacto y Panel `'Pedidos Archivados'` con `'Revivir pedido'`)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..025` en `done`; `feat-026..027` declaradas en `not-started` para sesión ejecutora)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -111,11 +111,13 @@
   - Añadido `sizes: true` en la proyección de `product` en `saleKpiService.js` y `saleUpdateService.js`, y normalizada la comparación `normalizeDesignBase` en `updateSaleTransaction` para conservar `productId` y `customImageUrl` cuando solo cambia la talla del póster.
 
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..025` completadas).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..025` en `done`).
 
 ### What's Next
-- Backlog actual (`feat-000..025`) completado al 100% (`26/26` en `done`).
-- Listo para desplegar `feat-025` a producción (`npm run deploy`) cuando el usuario lo indique.
+- **Ejecución secuencial en próxima sesión bajo `WIP = 1`:**
+  1. **`feat-026` (`not-started`, P0):** Reconciliación Autoritativa de Borrados y Estados con Web Deco Vintage (`Sync Pull status=ALL` + eventos webhook `web_order.deleted` / `web_order.status_updated`).
+  2. **`feat-027` (`not-started`, P0, depende de `feat-026`):** Botón `'Archivar'` junto a `'Cargar al Formulario'`, decremento inmediato de notificaciones al cerrar venta o archivar, y panel inferior `'Pedidos Archivados'` con `'Revivir pedido'`.
+- **Coordinación con proyecto vecino:** Informe entregado en `C:\Users\sebas\Documents\nuve DRIVE\Comunicacion entre agentes\2026-11-20_INFORME_SINCRONIZACION_BORRADO_Y_ESTADOS_WEB_DECO_VINTAGE.md` para emisión de webhook Push en `deleteCustomOrder` y `updateCustomOrderStatus`.
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).
@@ -169,19 +171,20 @@
   - Context: En `Editar venta` se podía cambiar método de pago, cantidades, diseño, descuento y notas, pero no el tamaño del póster; además `EditSaleModal.jsx` (`< 70L`), `useEditSaleForm.js` (`< 120L`) y `EditSaleItemsTable.jsx` (`< 110L`) tienen techos modulares muy estrictos y `saleUpdateService.js` comparaba `description` completa para `designChanged` (lo que habría limpiado `productId` al cambiar solo la talla si no se reenviaba).
   - Alternatives considered: (a) Incrustar toda la lógica de tallas dentro de `useEditSaleForm.js` y `EditSaleItemsTable.jsx` superando los techos de `120` y `110` líneas (descartado para preservar la modularidad certificada); (b) Mostrar tallas fijas ignorando `product.sizes` de portadas cuadradas `30x30` (descartado para respetar las tallas legítimas de cada obra en catálogo).
   - Resolution: Se extrajo `src/utils/editSaleItemSizes.js` en Capa 1 (`utils`), se proyectó `sizes: true` en `product` en `saleKpiService.js` y `saleUpdateService.js`, se ajustó `normalizeDesignBase` en `updateSaleTransaction` para distinguir cambio de talla vs cambio de diseño y se montaron las píldoras táctiles `min-h-[44px]` con activo blanco dentro de `EditSaleItemsTable.jsx`.
+- **Reconciliación Autoritativa de Borrados + Flujo de Archivado y Reactivación de Pedidos Web (`feat-026` y `feat-027` — Planificado en `sesion-037`)**:
+  - Context: Al borrar pedidos/cotizaciones desde `decovintage.online/admin`, seguían mostrándose en `Modulo_Ventas` incluso al pulsar `'Actualizar'` porque `syncWebOrdersFromWeb` solo hacía `upsert` aditivo y `deleteCustomOrder` en la Web no emitía webhook; además en `WebOrdersImportModal.jsx` faltaba el botón `'Archivar'` a la par de `'Cargar al Formulario'` y un panel inferior `'Pedidos Archivados'` con `'Revivir pedido'`.
+  - Alternatives considered: (a) Esperar únicamente el webhook Push desde la Web sin reconciliar en Pull (descartado porque si un pedido ya fue borrado antes o hubo corte de red, quedaría huérfano para siempre); (b) Borrar físicamente pedidos no efectuados en `Modulo_Ventas` cuando el vendedor los descarta (descartado porque el cliente puede volver semanas después pidiendo retomar su cotización, por lo que requiere `'Archivar'` + `'Revivir pedido'`).
+  - Resolution: En `feat-026` `syncWebOrdersFromWeb` consultará `status=ALL&limit=200` (ya soportado hoy por `decovintage.online`) purgando todo pedido local no `IMPORTADO` inexistente en la Web, además de recibir `web_order.deleted` / `web_order.status_updated` por webhook; y en `feat-027` se añadirá `'Archivar'` junto a `'Cargar al Formulario'`, reconciliación silenciosa al abrir el modal, decremento inmediato del contador al archivar o cerrar venta y `<ArchivedWebOrdersSection />` justo hasta abajo con `'Revivir pedido'`.
 
 ## Files Modified This Session
-- `src/utils/editSaleItemSizes.js` — Utilidad pura Capa 1 de hidratación, resolución e inmutabilidad de tallas para edición de ventas (`0 CRLF`).
-- `src/components/sales/edit/hooks/useEditSaleForm.js` (`< 120L`), `src/components/sales/edit/EditSaleItemsTable.jsx` (`< 110L`) y `src/components/EditSaleModal.jsx` (`< 70L`) — Selector de tamaño de 1 toque y recálculo reactivo (`0 CRLF`).
-- `server/services/sales/saleKpiService.js` y `server/services/sales/saleUpdateService.js` — Proyección `sizes: true` y preservación de `productId`/`customImageUrl` ante cambio exclusivo de talla (`0 CRLF`).
-- `tests/sales/edit-sale-change-size.test.js` — Suite de verificación unitaria, UI y transaccional (`5/5 PASS`, `0 CRLF`).
-- `feature_list.json`, `sprint-contract.md`, `progress.md` y `session-handoff.md` — Cierre certificado de `feat-025` (`done`, `WIP = 0`, `0 CRLF`).
+- `feature_list.json` — Declaradas `feat-026` y `feat-027` en estado `not-started` con DAG secuencial (`feat-025 -> feat-026 -> feat-027`, `WIP = 0`, `0 CRLF`).
+- `sprint-contract.md`, `progress.md` y `session-handoff.md` — Contrato y acta de entrega listos para que la siguiente sesión ejecute `feat-026` y `feat-027` (`0 CRLF`).
+- `C:\Users\sebas\Documents\nuve DRIVE\Comunicacion entre agentes\2026-11-20_INFORME_SINCRONIZACION_BORRADO_Y_ESTADOS_WEB_DECO_VINTAGE.md` — Informe de coordinación para webhook Push S2S al eliminar o cambiar estado en `Web Deco Vintage Proyect`.
 
 ## Verification Evidence
-- [x] Suites de Edición deTamaño + Cirugía 064 + Challenger P5.2 (`feat-025`): `node --test tests/sales/edit-sale-change-size.test.js tests/adversarial/surgery-064-ui-sales-edit-design-and-white-selectors.test.js tests/adversarial/p5-2-sales-closing-challenger.test.js` -> `Exit code 0 (30/30 PASS across 13 suites in 175.99ms)`
-- [x] Compuerta Unificada Deko Labs (`STAND-IA-UNIFIED-HARNESS`): `npm run harness:check` -> `status HARNESS_PASS (32.37s: check-architecture PASS, validate-harness 100/100, 204 secrets OK, 290 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1574 modules PASS)`
-- [x] Verificación Final en 3 Puertas (`sesion-036`): `bash ./init.sh` -> `Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS)`; `bash scripts/check-architecture.sh` -> `Exit code 0`; `node scripts/validate-harness.mjs --min-score 100` -> `Overall: 100/100 (25/25 PASS, WIP = 0 <= 1)`
+- [x] Despliegue previo certificado en producción (`feat-025`, `commit b544394`): `npm run deploy` -> `DEPLOY_SUCCESS` y `verify-production-live.js` `100% OK`.
+- [x] Verificación del Arnés tras declarar `feat-026` y `feat-027` (`sesion-037`): `bash ./init.sh` -> `Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS)`; `node scripts/validate-harness.mjs --min-score 100` -> `Overall: 100/100 (WIP = 0 <= 1)`.
 
 ## Notes for Next Session
-1. Repositorio en estado limpio (`WIP = 0`, `Overall: 100/100`; `feat-000..025` en `done`).
-2. Listo para desplegar `feat-025` a producción (`npm run deploy`) cuando el usuario lo indique.
+1. Ejecutar primero **`feat-026`** cambiando su estado a `"in-progress"` (`WIP = 1`), verificar y cerrar en `"done"`.
+2. A continuación ejecutar **`feat-027`** bajo `WIP = 1`, respetando los techos estrictos (`ArchivedWebOrdersSection <= 150L`, `WebOrdersImportModal <= 280L`, `WebOrdersInboxView <= 280L`, `useWebOrderImport <= 280L`, `FastManualSaleForm <= 350L`, `App <= 420L`).

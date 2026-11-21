@@ -4,26 +4,44 @@ Este documento materializa la **Observabilidad de Proceso (Antes de Codificar)**
 
 ---
 
-## Estado Actual del Contrato (`WIP = 0` — `feat-000..025` en `done`)
-- **Tareas completadas recientemente:** `feat-021` (`1b8e48c`), `feat-022` (`54b01ed`), `feat-023` (`57078b5`), `feat-024` (`0de5ef9`) y **`feat-025` (`done` — Selector de Cambio de Tamaño de Póster en Editar Venta de Mostrador)**.
-- **Tareas pendientes en `feature_list.json`:** Ninguna (`WIP = 0`; `26/26` tareas del backlog completadas y certificadas).
+## Estado Actual del Contrato (`WIP = 0` — Planificación Lista para Ejecución Secuencial `feat-026 -> feat-027`)
+- **Última tarea certificada y desplegada:** `feat-025` (`b544394` — Cambio de tamaño en Editar Venta de Mostrador).
+- **Backlog planificado listo para ejecutar (1 tarea a la vez bajo `WIP = 1`):**
+  1. **`feat-026` (`not-started`, P0):** Reconciliación Autoritativa de Borrados y Estados con Web Deco Vintage (`Sync Pull status=ALL` + Eventos Webhook `web_order.deleted` y `web_order.status_updated`).
+  2. **`feat-027` (`not-started`, P0, depende de `feat-026`):** Botón `'Archivar'` junto a `'Cargar al Formulario'`, Decremento Exacto de Contador en Título/Notificaciones y Panel Inferior `'Pedidos Archivados'` con `'Revivir pedido'`.
 
 ---
 
-## Contrato Certificado Recientemente: `feat-025` (`done`)
+## Especificación Ejecutable para la Próxima Sesión (`feat-026` -> `feat-027`)
 
-### Entregables Verificados en `feat-025`
-1. **Utilidad Pura Capa 1 (`src/utils/editSaleItemSizes.js`)**:
-   - Resolución de `availableSizes` desde `product.sizes` o tallas oficiales, actualización inmutable de `description`, `unitPrice`, `selectedSizeId` y `subtotal`, y conservación de tallas editables tras `'Cambiar diseño'`.
-2. **UI & Hook (`EditSaleModal.jsx < 70L`, `useEditSaleForm.js < 120L`, `EditSaleItemsTable.jsx < 110L`)**:
-   - Botones táctiles de 1 toque (`min-h-[44px]`, activo blanco `bg-white text-black`, `0` clases `amber-*`/`orange-*`) por cada talla disponible con recálculo en vivo de subtotal, `Total Recalculado` y método de pago.
-3. **Backend (`saleKpiService.js` y `saleUpdateService.js`)**:
-   - Proyección de `sizes: true` en `product` y conservación de `productId` / `customImageUrl` cuando únicamente cambia el tamaño del mismo diseño, validado con `validateOfficialItemPrice`.
-4. **Evidencia Ejecutable**:
-   - `30/30 PASS` en `edit-sale-change-size` + `surgery-064` + `p5-2-sales-closing-challenger`, `265/265` unit tests, `HARNESS_PASS` y `bash ./init.sh` `100/100` con `0 CRLF`.
+### Tarea 1: `feat-026` — Reconciliación Autoritativa Backend con `decovintage.online`
+1. **Causa raíz diagnosticada:**
+   - `deleteCustomOrder(id)` en `Web Deco Vintage` borra de su PostgreSQL sin emitir webhook de borrado, y `syncWebOrdersFromWeb` en `Modulo_Ventas` solo hacía `upsert` aditivo sobre los pedidos devueltos por la Web (cuando la Web devolvía `[]` tras borrar los 9 pedidos, `Modulo_Ventas` iteraba 0 veces y conservaba los 9 registros huérfanos en `web_order_inbox`).
+2. **Solución de ingeniería en `Modulo_Ventas`:**
+   - En `server/services/sales/webOrderInboxService.js` (`syncWebOrdersFromWeb`), consultar `GET ${baseUrl}/api/custom-orders/integration/inbox?status=ALL&limit=200` (endpoint ya activo en `decovintage.online` que soporta `status=ALL`):
+     - Sincronizar estados remotos (`CANCELADO -> DESCARTADO`, `IMPORTADO -> IMPORTADO`, sin revertir nunca órdenes locales ya `IMPORTADO` o `DESCARTADO`).
+     - **Purga de borrados remotos (`purgedCount`)**: eliminar con `deleteMany` todo registro local del `tenantId` con `status !== 'IMPORTADO'` cuyo `orderNumber` ya no exista en el conjunto autoritativo devuelto por `decovintage.online` (si `remoteOrders.length === safeLimit`, acotar purga a `webCreatedAt >= oldestRemoteDate` para no afectar históricos paginados). Jamás borrar órdenes `IMPORTADO` vinculadas a una venta contable real.
+   - En `server/validators/webOrderValidators.js`, `webOrderInboxService.js` y `webOrderInboxController.js`: soportar también en `POST /api/webhooks/web-orders` los eventos `{ event: 'web_order.deleted', orderNumber }` y `{ event: 'web_order.status_updated', orderNumber, status }` en coordinación con el informe dejado al agente vecino.
+   - Crear `tests/sales/web-orders-bidirectional-reconciliation.test.js`.
+
+### Tarea 2: `feat-027` — Archivado a la Par de Cargar, Contador Exacto y Panel Inferior `'Pedidos Archivados'` con `'Revivir pedido'`
+1. **Botón `'Archivar'` a la par de `'Cargar al Formulario'` (`WebOrdersImportModal.jsx <= 280L`)**:
+   - En cada tarjeta de pedido pendiente dentro de `WebOrdersImportModal.jsx`, ubicar el botón `'Archivar'` (`min-h-[44px]`, cero `amber-*`/`orange-*`) inmediatamente a la par de `'Cargar al Formulario'`.
+   - Alinear también `WebOrdersInboxView.jsx` (`<= 280L`) usando la terminología unificada (`'Archivar'`, `'Archivados'`, `'Revivir pedido'`).
+2. **Decremento inmediato del contador en título y notificaciones**:
+   - El contador (`Header` badge de notificaciones, badge de `'Bandeja Web'`, banner `'Pedidos de Tienda Web'`, botón `'Importar Pedido Web'` y título `'Pedidos Pendientes en Web (N)'`) cuenta exclusivamente órdenes en estado `PENDIENTE`.
+   - Disminuye al instante en ambos casos:
+     - **Al archivar** un pedido no efectuado (`archiveWebOrder` -> `PATCH /api/sales/web-orders/:id/discard`; si el pedido estaba vinculado en `linkedWebOrder`, se desvincula).
+     - **Al cargar al formulario y certificar la venta cerrada** (`'Registrar Venta'` -> `IMPORTADO`), refrescando `pendingCount` y `webOrdersRefreshKey` en `FastManualSaleForm.jsx` (`<= 350L`) y `App.jsx` (`<= 420L`).
+   - Al abrir el modal de importación (`useWebOrderImport.js <= 280L`), ejecutar reconciliación silenciosa con throttle (`20s`) hacia `/api/sales/web-orders/sync` para reflejar automáticamente cualquier borrado hecho en `decovintage.online`.
+3. **Panel inferior `'Pedidos Archivados'` con opción `'Revivir pedido'` (`ArchivedWebOrdersSection.jsx <= 150L`)**:
+   - Montar justo hasta abajo dentro del listado de `WebOrdersImportModal.jsx` (y al pie de la vista de pendientes en `WebOrdersInboxView.jsx`) el panel plegable `'Pedidos Archivados (N)'`.
+   - Cada pedido archivado incluye el botón `'Revivir pedido'` (`min-h-[44px]`, `PATCH /api/sales/web-orders/:id/restore`) que lo devuelve a `PENDIENTE` para cargarlo al formulario si el cliente reaparece tiempo después.
+   - Crear `tests/sales/web-orders-archive-and-revive-ui.test.js` y alinear etiquetas en `tests/sales/web-orders-import-ui.test.js` sin debilitar ninguna regla de techos, ergonomía ni `0 CRLF`.
 
 ---
 
 ## Exclusiones Explícitas (`Out-of-Scope`)
 - Cero lectura o modificación de `.env`.
-- Cero cambios en `prisma/schema.prisma`.
+- Cero escritura en el repositorio vecino `C:\Users\sebas\Documents\Antigravity Files\Web Deco Vintage Proyect` (estrictamente solo lectura; la mejora complementaria de webhook Push al borrar queda documentada en `C:\Users\sebas\Documents\nuve DRIVE\Comunicacion entre agentes\`).
+- Cero conexión directa entre bases de datos PostgreSQL de ambos proyectos.

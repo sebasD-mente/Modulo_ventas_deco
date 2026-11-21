@@ -785,6 +785,65 @@
       ],
       "evidence": "node --test tests/sales/edit-sale-change-size.test.js tests/adversarial/surgery-064-ui-sales-edit-design-and-white-selectors.test.js tests/adversarial/p5-2-sales-closing-challenger.test.js -> Exit code 0 (30/30 PASS across 13 suites in 175.99ms: Capa 1 pure editSaleItemSizes.js 0 upward imports, hydrateEditableSaleItem & buildSizeChangedFields preserving title parentheses & album covers & custom cm2 items, buildReplacedPosterFields keeping sizes editable after design swap, EditSaleModal 69L<70L, useEditSaleForm 118L<120L, EditSaleItemsTable 109L<110L, min-h-[44px] white active pills, product.sizes projection in getEventSalesList & updateSaleTransaction preserving productId/customImageUrl on size-only change and rejecting tampered prices with HTTP 400); npm run harness:check -> status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 32.37s (check-architecture PASS, validate-harness 100/100, 204 secrets OK, 290 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1574 modules PASS); bash ./init.sh -> Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS); 0 CRLF.",
       "notes": "Modo Diario Ágil bajo WIP = 1 completado en sesion-036 cumpliendo techos modulares estrictos (< 70L, < 120L, < 110L), 0 clases amber-*/orange-* y 0 CRLF."
+    },
+    {
+      "id": "feat-026",
+      "name": "Reconciliación Autoritativa de Borrados y Estados con Web Deco Vintage (Sync Pull status=ALL + Eventos Webhook web_order.deleted y web_order.status_updated)",
+      "description": "Alinear al 100% el ciclo de vida de pedidos y cotizaciones entre decovintage.online y Módulo de Ventas para que al eliminar o cancelar pedidos en el panel de Web Deco Vintage desaparezcan también en Módulo de Ventas: (1) Capa 1 Validators (server/validators/webOrderValidators.js): extender el esquema del webhook S2S para aceptar eventos de ciclo de vida { event: 'web_order.deleted', orderNumber } y { event: 'web_order.status_updated', orderNumber, status, externalSaleNumber? } además del payload completo de creación/actualización; (2) Capa 3/4 Service (server/services/sales/webOrderInboxService.js): en ingestWebOrderWebhook procesar event === 'web_order.deleted' eliminando físicamente de web_order_inbox el registro del tenant cuando status !== 'IMPORTADO' (preservando intactos pedidos ya IMPORTADO con venta contable asociada) y procesar event === 'web_order.status_updated' sincronizando CANCELADO -> DESCARTADO y PENDIENTE -> PENDIENTE (sin revertir IMPORTADO); en syncWebOrdersFromWeb consultar GET ${baseUrl}/api/custom-orders/integration/inbox?status=ALL&limit=200 (soportando respuestas con lista parcial o vacía []), actualizar transiciones de estado remotas (ej. CANCELADO -> DESCARTADO) y ejecutar reconciliación autoritativa de borrados eliminando con deleteMany todo registro local de ese tenant con status !== 'IMPORTADO' cuyo orderNumber ya no exista en decovintage.online (protegiendo contra falsos positivos si remoteOrders.length === safeLimit comparando webCreatedAt >= oldestRemoteDate), devolviendo purgedCount; y (3) Capa 5 Controller (server/controllers/webOrderInboxController.js) + suite tests/sales/web-orders-bidirectional-reconciliation.test.js: incluir purgedCount en el mensaje de POST /api/sales/web-orders/sync y certificar ambos flujos (Push de borrado y Pull con bandeja remota vacía).",
+      "area": "remote-sales-web-orders-reconciliation",
+      "user_visible_behavior": "Cuando el administrador borra pedidos de prueba o cotizaciones no efectuadas en decovintage.online, al sincronizar o abrir la bandeja en Módulo de Ventas esos pedidos desaparecen automáticamente y el contador baja a la cantidad real existente en la web, sin tocar ventas ya cerradas.",
+      "priority": "P0",
+      "status": "not-started",
+      "dependencies": [
+        "feat-025"
+      ],
+      "required_files": [
+        "server/validators/webOrderValidators.js",
+        "server/services/sales/webOrderInboxService.js",
+        "server/controllers/webOrderInboxController.js",
+        "tests/sales/web-orders-bidirectional-reconciliation.test.js"
+      ],
+      "verification": [
+        "node --test tests/sales/web-orders-bidirectional-reconciliation.test.js tests/sales/web-orders-inbox-service.test.js tests/sales/web-orders-pipeline-hardening.test.js",
+        "npm run test:unit",
+        "bash ./init.sh",
+        "bash scripts/check-architecture.sh",
+        "node scripts/validate-harness.mjs --min-score 100",
+        "npm run harness:check"
+      ],
+      "evidence": null,
+      "notes": "Declarada en sesion-037 (planificación). Ejecutar antes de feat-027 bajo WIP = 1."
+    },
+    {
+      "id": "feat-027",
+      "name": "Botón 'Archivar' junto a 'Cargar al Formulario', Decremento Exacto de Contador en Título/Notificaciones y Panel Inferior 'Pedidos Archivados' con 'Revivir pedido'",
+      "description": "Implementar el flujo completo de archivado, conteo exacto de notificaciones y reactivación de pedidos web no efectuados para VENDEDOR_REDES y SUPER_ADMIN: (1) Subcomponente modular src/components/manual-sale/ArchivedWebOrdersSection.jsx (<= 150 líneas, controles min-h-[44px], 0 clases amber-*/orange-*): panel inferior plegable/desplegable 'Pedidos Archivados (N)' ubicado justo hasta abajo tanto dentro del modal flotante WebOrdersImportModal.jsx como al pie de la vista principal de Bandeja Web (WebOrdersInboxView.jsx), mostrando resumen de cada pedido archivado (#CP-XXXX, cliente, ítems, total cotizado) y el botón 'Revivir pedido' (que invoca PATCH /api/sales/web-orders/:id/restore devolviéndolo a Pendientes por si el cliente reaparece tiempo después) junto con opción de borrado definitivo; (2) Hook src/components/manual-sale/hooks/useWebOrderImport.js (<= 280 líneas): gestionar pendingOrders y archivedOrders, disparar reconciliación silenciosa con decovintage.online (POST /api/sales/web-orders/sync con throttle de 20s) al abrir el modal para limpiar pedidos borrados en la web sin pasos extra, exponer archiveWebOrder(order) (PATCH /api/sales/web-orders/:id/discard, desvinculando linkedWebOrder si estaba cargado) y reviveWebOrder(order) (PATCH /api/sales/web-orders/:id/restore), actualizando al instante pendingCount y onPendingCountChange; (3) UI en src/components/manual-sale/WebOrdersImportModal.jsx (<= 280 líneas), src/components/WebOrdersInboxView.jsx (<= 280 líneas), src/components/FastManualSaleForm.jsx (<= 350 líneas) y src/App.jsx (<= 420 líneas): colocar a la par del botón 'Cargar al Formulario' el botón 'Archivar' (y unificar etiquetas 'Archivar' / 'Archivados' / 'Revivir pedido' en Bandeja Web), montar ArchivedWebOrdersSection justo hasta abajo y asegurar que el contador de notificaciones (Header badge, pestaña Bandeja Web, banner y título del modal) disminuya de inmediato tanto al archivar un pedido como al cargarlo al formulario y certificar la venta cerrada ('Registrar Venta' -> IMPORTADO); y (4) crear tests/sales/web-orders-archive-and-revive-ui.test.js y alinear etiquetas en tests/sales/web-orders-import-ui.test.js manteniendo intactos todos los techos de líneas, ergonomía >= 44px y 0 CRLF.",
+      "area": "remote-sales-web-orders-archive-revive-ui",
+      "user_visible_behavior": "A la par de 'Cargar al Formulario' aparece el botón 'Archivar'; al archivar un pedido no efectuado (o al cerrar y certificar la venta de un pedido cargado), el contador del título y de las notificaciones disminuye al instante, y justo hasta abajo se dispone del panel 'Pedidos Archivados' con la opción 'Revivir pedido' para recuperar cualquier orden si el cliente vuelve más adelante.",
+      "priority": "P0",
+      "status": "not-started",
+      "dependencies": [
+        "feat-026"
+      ],
+      "required_files": [
+        "src/components/manual-sale/ArchivedWebOrdersSection.jsx",
+        "src/components/manual-sale/hooks/useWebOrderImport.js",
+        "src/components/manual-sale/WebOrdersImportModal.jsx",
+        "src/components/WebOrdersInboxView.jsx",
+        "src/components/FastManualSaleForm.jsx",
+        "src/App.jsx",
+        "tests/sales/web-orders-archive-and-revive-ui.test.js"
+      ],
+      "verification": [
+        "node --test tests/sales/web-orders-archive-and-revive-ui.test.js tests/sales/web-orders-import-ui.test.js tests/sales/web-orders-bidirectional-reconciliation.test.js",
+        "npm run test:unit",
+        "bash ./init.sh",
+        "bash scripts/check-architecture.sh",
+        "node scripts/validate-harness.mjs --min-score 100",
+        "npm run harness:check"
+      ],
+      "evidence": null,
+      "notes": "Declarada en sesion-037 (planificación). Respetar estrictamente techos de líneas: ArchivedWebOrdersSection.jsx <= 150L, WebOrdersImportModal.jsx <= 280L, WebOrdersInboxView.jsx <= 280L, useWebOrderImport.js <= 280L, FastManualSaleForm.jsx <= 350L, App.jsx <= 420L."
     }
   ]
 }

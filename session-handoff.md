@@ -1,30 +1,23 @@
 # Session Handoff
 
 ## Current Objective
-- **Goal:** Completada y certificada `feat-025` (`sesion-036`), habilitando el cambio de tamaño de póster con 1 toque dentro del modal `'Editar venta'` de Ventas de Mostrador con recálculo reactivo y transaccional completo.
-- **Current status:** `clean-state` (`WIP = 0`; `feat-000..025` en `done`; `Overall: 100/100`).
-- **Branch / commit:** `main` (`feat-025` verificada con `0 CRLF`, `30/30` suites de edición/cirugía, `265/265` unit tests y `HARNESS_PASS`).
+- **Goal:** Planificadas y declaradas en el arnés (`sesion-037`) las tareas **`feat-026`** y **`feat-027`** para que la siguiente sesión ejecutora implemente: (1) reconciliación autoritativa de borrados/estados con `decovintage.online` (`status=ALL` + webhooks `web_order.deleted` / `web_order.status_updated`) de modo que pedidos borrados en la Web desaparezcan en `Modulo_Ventas`; y (2) botón `'Archivar'` a la par de `'Cargar al Formulario'`, decremento inmediato del contador en título y notificaciones tanto al cerrar venta como al archivar, y panel inferior `'Pedidos Archivados'` justo hasta abajo con opción `'Revivir pedido'`.
+- **Current status:** `clean-state` (`WIP = 0`; `feat-000..025` en `done`; `feat-026` y `feat-027` en `not-started`; `Overall: 100/100`).
+- **Branch / commit:** `main` (última app desplegada `b544394` + declaración limpia de tareas `feat-026..027` con `0 CRLF`).
 
 ## Completed This Session
-- [x] Creado `src/utils/editSaleItemSizes.js` (Capa 1 `utils`, `0` imports superiores) con hidratación de `availableSizes` desde `product.sizes` o tallas oficiales, actualización inmutable de talla/precio/subtotal y conservación de tallas tras `'Cambiar diseño'`.
-- [x] Integrado `handleChangeSize` en `src/components/sales/edit/hooks/useEditSaleForm.js` (`< 120L`), `src/components/EditSaleModal.jsx` (`< 70L`) y `src/components/sales/edit/EditSaleItemsTable.jsx` (`< 110L`) con píldoras táctiles `min-h-[44px]` de estado activo blanco (`bg-white text-black`).
-- [x] Añadido `sizes: true` en `server/services/sales/saleKpiService.js` y `server/services/sales/saleUpdateService.js`, preservando `productId` y `customImageUrl` cuando solo cambia la talla, y creada `tests/sales/edit-sale-change-size.test.js`.
+- [x] Diagnosticada en solo lectura la causa exacta por la que borrar pedidos en `decovintage.online/admin` no los limpiaba en `Modulo_Ventas`: `syncWebOrdersFromWeb` solo hacía `upsert` aditivo (sin purgar registros ausentes en el snapshot `status=ALL` de la Web) y `deleteCustomOrder` en `Web Deco Vintage` no emitía webhook `web_order.deleted`.
+- [x] Declaradas en `feature_list.json` las tareas secuenciales `feat-026` (`not-started`, P0) y `feat-027` (`not-started`, P0, `dependencies: ["feat-026"]`), y documentado el contrato técnico en `sprint-contract.md`.
+- [x] Entregado el informe complementario para el agente del proyecto vecino en `C:\Users\sebas\Documents\nuve DRIVE\Comunicacion entre agentes\2026-11-20_INFORME_SINCRONIZACION_BORRADO_Y_ESTADOS_WEB_DECO_VINTAGE.md`.
 
 ## Blockers / Risks
-- Ninguno activo. Todas las 26 tareas (`feat-000..025`) están en `done` con `0` violaciones arquitectónicas y `0 CRLF`.
+- Ninguno activo. Cuidar en `feat-027` los techos de líneas: `ArchivedWebOrdersSection.jsx <= 150L`, `WebOrdersImportModal.jsx <= 280L`, `WebOrdersInboxView.jsx <= 280L`, `useWebOrderImport.js <= 280L`, `FastManualSaleForm.jsx <= 350L`, `App.jsx <= 420L`.
 
 ## Files Touched
-- `src/utils/editSaleItemSizes.js`
-- `src/components/sales/edit/hooks/useEditSaleForm.js`
-- `src/components/sales/edit/EditSaleItemsTable.jsx`
-- `src/components/EditSaleModal.jsx`
-- `server/services/sales/saleKpiService.js`
-- `server/services/sales/saleUpdateService.js`
-- `tests/sales/edit-sale-change-size.test.js`
 - `feature_list.json`
 - `sprint-contract.md`
 - `progress.md`
 - `session-handoff.md`
 
 ## Recommended Next Step
-- Iniciar la siguiente sesión con `bash ./init.sh`. Cuando el usuario lo indique, ejecutar `npm run deploy` para subir `feat-025` a producción.
+- Iniciar la sesión ejecutora con `bash ./init.sh`, pasar **`feat-026`** a `"in-progress"` (`WIP = 1`), implementar y certificar, y luego ejecutar **`feat-027`** bajo `WIP = 1`.
