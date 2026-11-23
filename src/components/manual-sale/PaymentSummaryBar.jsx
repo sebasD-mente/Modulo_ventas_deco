@@ -10,10 +10,6 @@ export default function PaymentSummaryBar({
   setNotes,
   subtotal = 0,
   grandTotal = 0,
-  hasActiveCombo = false,
-  comboSavings = 0,
-  comboTrios = 0,
-  mediumCount = 0,
   isSubmitting = false,
   disabled = false,
   onConfirmSale,
@@ -66,14 +62,6 @@ export default function PaymentSummaryBar({
             </span>
           )}
         </div>
-        {hasActiveCombo && (
-          <div className="p-2 rounded-xl bg-amber-400/10 border border-amber-400/40 text-amber-300 text-xs flex items-center justify-between font-bold animate-fadeIn">
-            <span>🎉 Promo 3xQ165 aplicada ({comboTrios} {comboTrios > 1 ? 'combos' : 'combo'} de 3 medianos)</span>
-            <span className="font-mono text-amber-400 bg-amber-950/80 px-2 py-0.5 rounded-lg border border-amber-800">
-              -Q{comboSavings}
-            </span>
-          </div>
-        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {/* Campo 1 — Monto de Descuento */}
           <div className="flex items-center bg-black border border-neutral-800 focus-within:border-amber-400/60 rounded-xl px-3 transition-colors">

@@ -325,11 +325,9 @@ export default function FastManualSaleForm({
 
           <PaymentSummaryBar
             paymentMethod={cart.paymentMethod} setPaymentMethod={cart.setPaymentMethod}
-            discount={cart.effectiveDiscount || cart.discount} setDiscount={cart.setDiscount}
+            discount={cart.discount} setDiscount={cart.setDiscount}
             notes={cart.notes} setNotes={cart.setNotes}
             subtotal={cart.subtotal} grandTotal={cart.grandTotal}
-            hasActiveCombo={cart.hasActiveCombo} comboSavings={cart.comboSavings}
-            comboTrios={cart.comboTrios} mediumCount={cart.mediumCount}
             isSubmitting={cart.isSubmitting} disabled={cart.cartItems.length === 0}
             onConfirmSale={cart.confirmSale}
           />

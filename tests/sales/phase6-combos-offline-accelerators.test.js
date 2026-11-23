@@ -1,5 +1,8 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   savePendingSaleOffline,
@@ -12,100 +15,95 @@ import {
 import { getItemAreaCm2 } from '../../src/utils/printSheetDimensions.js';
 import { executeCheckInventoryStock } from '../../server/services/ai/aiToolsService.js';
 
-describe('🎪 FASE 6: MOTOR DE COMBOS FERIALES, COLA OFFLINE Y ACELERADORES (HALLAZGOS #86, #87, #88)', () => {
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, '../../');
+
+describe('🎪 FASE 6: POLÍTICA DE PRECIOS FIJOS SIN PROMOCIONES, COLA OFFLINE Y ACELERADORES (HALLAZGOS #86, #87, #88)', () => {
 
   beforeEach(async () => {
     await clearOfflineSalesQueue();
   });
 
   // =========================================================================
-  // 1. MOTOR AUTOMÁTICO DE COMBOS FERIALES (3xQ165)
+  // 1. POLÍTICA DE PRECIOS 100% FIJOS (CERO PROMOCIÓN AUTOMÁTICA EN 3 MEDIANOS)
   // =========================================================================
-  describe('1. Motor de Combos Feriales (Promo 3xQ165 para Pósters Medianos)', () => {
-    function calculateComboPromo(cartItems, manualDiscount = 0) {
+  describe('1. Política de Precios 100% Fijos en Mostrador (Cero Promoción Automática en 3 Pósters Medianos)', () => {
+    function calculateCounterTotals(cartItems, manualDiscount = 0) {
       const subtotal = cartItems.reduce((acc, it) => acc + (Number(it.unitPrice) * (Number(it.quantity) || 1)), 0);
-      const mediumCount = cartItems
-        .filter((i) => {
-          const s = (i.selectedSizeId || i.sizeId || i.size || '').toUpperCase();
-          if (s === 'MEDIANO') return true;
-          if (!s && typeof i.description === 'string' && i.description.toUpperCase().includes('MEDIANO')) return true;
-          return false;
-        })
-        .reduce((acc, i) => acc + (Number(i.quantity) || 1), 0);
-
-      const comboSavings = Math.floor(mediumCount / 3) * 30;
-      const hasActiveCombo = comboSavings > 0;
-      const comboTrios = Math.floor(mediumCount / 3);
-      const effectiveDiscount = Math.max(Number(manualDiscount) || 0, comboSavings);
-      const grandTotal = Math.max(0, subtotal - effectiveDiscount);
+      const numericDiscount = Math.max(0, Number(manualDiscount) || 0);
+      const grandTotal = Math.max(0, subtotal - numericDiscount);
 
       return {
         subtotal,
-        mediumCount,
-        comboSavings,
-        hasActiveCombo,
-        comboTrios,
-        effectiveDiscount,
+        discount: numericDiscount,
         grandTotal,
       };
     }
 
-    it('1.1: 3 pósters medianos (Q65 c/u = Q195) aplican automáticamente el combo 3xQ165 (ahorro Q30 -> Total Q165)', () => {
+    it('1.1: 3 pósters medianos (Q65 c/u = Q195) NO aplican ninguna promoción ni descuento automático (Total Q195, descuento Q0)', () => {
       const items = [
         { description: 'Póster Batman Mediano', size: 'MEDIANO', unitPrice: 65, quantity: 1 },
         { description: 'Póster Spiderman Mediano', size: 'MEDIANO', unitPrice: 65, quantity: 1 },
         { description: 'Póster Goku Mediano', size: 'MEDIANO', unitPrice: 65, quantity: 1 },
       ];
 
-      const res = calculateComboPromo(items);
+      const res = calculateCounterTotals(items);
       assert.equal(res.subtotal, 195);
-      assert.equal(res.mediumCount, 3);
-      assert.equal(res.comboTrios, 1);
-      assert.equal(res.comboSavings, 30);
-      assert.equal(res.hasActiveCombo, true);
-      assert.equal(res.effectiveDiscount, 30);
-      assert.equal(res.grandTotal, 165);
+      assert.equal(res.discount, 0);
+      assert.equal(res.grandTotal, 195);
     });
 
-    it('1.2: 6 pósters medianos aplican 2 combos (ahorro Q60 -> Total Q330)', () => {
+    it('1.2: 6 pósters medianos (Q65 c/u = Q390) mantienen precio fijo exacto sin cargar combos (Total Q390, descuento Q0)', () => {
       const items = [
         { description: 'Póster Star Wars Mediano', size: 'MEDIANO', unitPrice: 65, quantity: 4 },
         { description: 'Póster Anime Retro Mediano', size: 'MEDIANO', unitPrice: 65, quantity: 2 },
       ];
 
-      const res = calculateComboPromo(items);
+      const res = calculateCounterTotals(items);
       assert.equal(res.subtotal, 390);
-      assert.equal(res.mediumCount, 6);
-      assert.equal(res.comboTrios, 2);
-      assert.equal(res.comboSavings, 60);
-      assert.equal(res.hasActiveCombo, true);
-      assert.equal(res.effectiveDiscount, 60);
-      assert.equal(res.grandTotal, 330);
+      assert.equal(res.discount, 0);
+      assert.equal(res.grandTotal, 390);
     });
 
-    it('1.3: 2 pósters medianos y 1 pequeño NO activan el combo (ahorro Q0)', () => {
+    it('1.3: 2 pósters medianos y 1 pequeño mantienen precio fijo exacto (2xQ65 + Q35 = Total Q165, descuento Q0)', () => {
       const items = [
         { description: 'Póster Batman Mediano', size: 'MEDIANO', unitPrice: 65, quantity: 2 },
         { description: 'Póster Sticker Pequeño', size: 'PEQUENO', unitPrice: 35, quantity: 1 },
       ];
 
-      const res = calculateComboPromo(items);
+      const res = calculateCounterTotals(items);
       assert.equal(res.subtotal, 165);
-      assert.equal(res.mediumCount, 2);
-      assert.equal(res.comboSavings, 0);
-      assert.equal(res.hasActiveCombo, false);
+      assert.equal(res.discount, 0);
       assert.equal(res.grandTotal, 165);
     });
 
-    it('1.4: Descuento manual mayor (ej. Q40) prevalece sobre el ahorro de combo (Q30)', () => {
+    it('1.4: Solo se descuenta si se ingresa un descuento manual explícito y no existe rastro de la promoción de 3 medianos en UI ni hook', () => {
       const items = [
         { description: 'Póster 1 Mediano', size: 'MEDIANO', unitPrice: 65, quantity: 3 },
       ];
 
-      const res = calculateComboPromo(items, 40);
-      assert.equal(res.comboSavings, 30);
-      assert.equal(res.effectiveDiscount, 40);
+      const res = calculateCounterTotals(items, 40);
+      assert.equal(res.subtotal, 195);
+      assert.equal(res.discount, 40);
       assert.equal(res.grandTotal, 155);
+
+      const filesToAudit = [
+        'src/components/manual-sale/hooks/useManualSaleCart.js',
+        'src/components/manual-sale/PaymentSummaryBar.jsx',
+        'src/components/FastManualSaleForm.jsx',
+      ];
+      const forbiddenTokens = ['3xQ165', 'Promo 3x', 'comboSavings', 'hasActiveCombo', 'comboTrios'];
+
+      for (const relPath of filesToAudit) {
+        const content = fs.readFileSync(path.join(rootDir, relPath), 'utf-8');
+        for (const token of forbiddenTokens) {
+          assert.ok(
+            !content.includes(token),
+            `El archivo ${relPath} no debe contener rastro de la promoción retirada (${token})`
+          );
+        }
+      }
     });
   });
 

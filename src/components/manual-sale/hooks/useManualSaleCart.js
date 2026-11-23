@@ -92,22 +92,8 @@ export function useManualSaleCart({ eventId, onSaleRegistered, initialDraft = nu
   }, [initialDraft]);
 
   const subtotal = cartItems.reduce((sum, it) => sum + (Number(it.subtotal) || 0), 0);
-
-  // Motor Automático de Combos Feriales (3 Medianos x Q165 -> Ahorro Q30 por cada 3)
-  const mediumCount = cartItems
-    .filter((i) => {
-      const s = (i.selectedSizeId || i.sizeId || i.size || '').toUpperCase();
-      if (s === 'MEDIANO') return true;
-      if (!s && typeof i.description === 'string' && i.description.toUpperCase().includes('MEDIANO')) return true;
-      return false;
-    })
-    .reduce((acc, i) => acc + (Number(i.quantity) || 1), 0);
-
-  const comboSavings = Math.floor(mediumCount / 3) * 30;
-  const hasActiveCombo = comboSavings > 0;
-  const comboTrios = Math.floor(mediumCount / 3);
-  const effectiveDiscount = Math.max(Number(discount) || 0, comboSavings);
-  const grandTotal = Math.max(0, subtotal - effectiveDiscount);
+  const numericDiscount = Math.max(0, Number(discount) || 0);
+  const grandTotal = Math.max(0, subtotal - numericDiscount);
 
   const addItemFromPoster = (poster, size, quantity = 1) => {
     if (!poster || !size) return;
@@ -182,7 +168,7 @@ export function useManualSaleCart({ eventId, onSaleRegistered, initialDraft = nu
       eventId,
       items: cartItems.map((i) => ({ productId: isUuid(i.productId) ? i.productId : null, description: i.description, quantity: i.quantity, unitPrice: Number(i.unitPrice) })),
       payments: [{ method: paymentMethod, amount: grandTotal, reference: notes || null }],
-      discount: effectiveDiscount,
+      discount: numericDiscount,
       notes: notes || null,
       inputChannel: inputChannel || 'MANUAL_RAPIDA',
       attachments: attachments?.length ? attachments : [],
@@ -255,7 +241,7 @@ export function useManualSaleCart({ eventId, onSaleRegistered, initialDraft = nu
     cartItems, setCartItems, paymentMethod, setPaymentMethod,
     discount, setDiscount: handleSetDiscount, notes, setNotes, inputChannel, setInputChannel,
     attachments, setAttachments, isSubmitting, errorMsg, setErrorMsg,
-    subtotal, grandTotal, effectiveDiscount, hasActiveCombo, comboSavings, comboTrios, mediumCount,
+    subtotal, grandTotal,
     addItemFromPoster, updateItemQty, changeItemSize,
     removeItem, clearCart, unlinkAttachments, confirmSale,
   };

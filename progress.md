@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-23 06:48
-**Session ID:** sesion-042 (Implementación y Certificación de `feat-029`: Rediseño del Encabezado del Evento con Nombre y Ubicación como Título sin `'Radar Financiero Ferial'`, `'20%'` ni Badge `'FASE 2...'`, Recaudación Inferior Exacta y Vista Completa por Jornada)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..029` en `done`)
+**Last Updated:** 2026-11-23 07:28
+**Session ID:** sesion-043 (Implementación y Certificación de `feat-030`: Retiro Total de la Promoción Automática de 3 Pósters Medianos `3xQ165` en Nueva Venta de Mostrador)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..030` en `done`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -127,12 +127,16 @@
   - Cableado `salesSummary={m.eventSalesSummary}` desde `src/components/EventsManagementView.jsx` (`219L`) hacia `EventSalesModal.jsx`, alimentando la fila inferior de `Recaudación` (`Efectivo`, `Tarjeta`, `Transferencia`) y el conteo total de transacciones directamente desde `salesSummary.paymentTotals` y `sale.standCollectedPayments` sin depender de celdas limitadas.
   - Actualizada la agrupación de jornadas en `EventSalesModal.jsx` y el renderizado diario en `src/components/events/daily/EventDayCard.jsx` (`165L <= 180L`) para usar `sale.standCollectedAt || sale.createdAt` (preservando `shiftGuatemalaDateStr(rawDateStr, 1)` para ventas post-cierre), totalizar `s.standCollectedAmount ?? s.totalAmount`, corregir el toggle de expansión/contracción del primer día y mostrar el 100% de las jornadas y de las ventas de cada día.
   - Actualizadas las suites `tests/events/events-clean-view-and-modal-radar.test.js` y `tests/events/event-full-jornadas-and-accurate-totals.test.js`.
+- [x] **Retiro Total de la Promoción Automática de 3 Pósters Medianos (`3xQ165`) en Nueva Venta de Mostrador `feat-030` (`46/46` `phase6` + `combos-engine` + `surgery-060/064` PASS, `265/265` unit tests PASS, `npm run harness:check` `HARNESS_PASS`, `bash ./init.sh` `100/100`)**:
+  - Eliminado de `src/components/manual-sale/hooks/useManualSaleCart.js` (`249L`) el cálculo automático de `mediumCount`, `comboSavings`, `hasActiveCombo`, `comboTrios` y `effectiveDiscount`, dejando `grandTotal = Math.max(0, subtotal - numericDiscount)` y `salePayload.discount = numericDiscount` (`0` por defecto), de modo que al vender 3 pósters medianos (`3 × Q65.00`) el total sea exactamente `Q 195.00` sin cargar ningún descuento promocional.
+  - Eliminados el banner `"🎉 Promo 3xQ165 aplicada..."` y las props `hasActiveCombo`, `comboSavings`, `comboTrios` y `mediumCount` en `src/components/manual-sale/PaymentSummaryBar.jsx` (`126L`) y `src/components/FastManualSaleForm.jsx` (`338L <= 350L`), pasando `discount={cart.discount}` directamente y conservando los campos de descuento manual autorizado y motivo.
+  - Actualizada la suite `tests/sales/phase6-combos-offline-accelerators.test.js` para certificar la política de precios 100% fijos sin promoción automática en 3 o 6 pósters medianos y verificar `0` rastros de `3xQ165`, `Promo 3x`, `comboSavings`, `hasActiveCombo` y `comboTrios`.
 
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..029` en `done`).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..030` en `done`).
 
 ### What's Next
-- Backlog actual (`feat-000..029`) completado al 100% (`WIP = 0`). Listo para la siguiente solicitud funcional o despliegue a producción.
+- Backlog actual (`feat-000..030`) completado al 100% (`WIP = 0`). Listo para la siguiente solicitud funcional o despliegue a producción.
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).

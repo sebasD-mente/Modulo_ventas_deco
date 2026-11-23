@@ -1,29 +1,27 @@
 # Session Handoff
 
 ## Current Objective
-- **Goal:** Completada y certificada **`feat-029`** (`sesion-042`): rediseñado el encabezado de la tarjeta superior de `EventSalesModal.jsx` (`370L <= 380L`) para mostrar el Nombre y Ubicación del Evento como título principal con el botón `'Gastos'` a la derecha (eliminando por completo el título `'Radar Financiero Ferial (Regla del 20%)'`, las menciones al `'20%'` / `'≤20%'` y el badge `'FASE 2: GASTOS...'`), redistribuidas armónicamente las 4 tarjetas contables, la barra de progreso y la cinta de ritmo diario, conectada la fila inferior de `'Recaudación'` a `salesSummary.paymentTotals` autoritativo y `standCollectedPayments`, y habilitado el listado completo de todas las jornadas y todas las ventas de cada día en `EventSalesModal.jsx` y `EventDayCard.jsx` (`165L <= 180L`).
-- **Current status:** `clean-state` (`WIP = 0`; `feat-000..029` en `done`; `Overall: 100/100`).
-- **Branch / commit:** `main` (`feat-029` completada y certificada con `0 CRLF`).
+- **Goal:** Completada y certificada **`feat-030`** (`sesion-043`): retirada por completo la promoción fija automática de 3 pósters medianos (`Promo 3xQ165` / ahorro de `Q30` cada 3 medianos) en Nueva Venta de Mostrador (`useManualSaleCart.js`, `PaymentSummaryBar.jsx` y `FastManualSaleForm.jsx`), garantizando que al vender 3 pósters medianos el sistema mantenga el precio fijo exacto (`3 × Q65.00 = Q195.00`) con descuento `Q0.00` y no cargue ni muestre ningún banner ni rebaja promocional.
+- **Current status:** `clean-state` (`WIP = 0`; `feat-000..030` en `done`; `Overall: 100/100`).
+- **Branch / commit:** `main` (`feat-030` completada y certificada con `0 CRLF`).
 
 ## Completed This Session
-- [x] Rediseñado el encabezado superior de `src/components/events/modals/EventSalesModal.jsx` (`370L <= 380L`, `0` clases `amber-*`/`orange-*`) con Nombre y Ubicación del Evento como título principal y botón `'Gastos'` a la derecha, retirando `'Radar Financiero Ferial'`, `'20%'` / `'≤20%'` y el badge de fase (`'FASE 1/2/3...'`).
-- [x] Cableado `salesSummary={m.eventSalesSummary}` desde `src/components/EventsManagementView.jsx` (`219L`) hacia `EventSalesModal.jsx` para alimentar la fila inferior de `Recaudación` (`Efectivo`, `Tarjeta`, `Transferencia`) y el conteo total de transacciones sin depender de celdas recortadas.
-- [x] Actualizados `EventSalesModal.jsx` y `src/components/events/daily/EventDayCard.jsx` (`165L <= 180L`) para agrupar todas las jornadas por `sale.standCollectedAt || sale.createdAt` (preservando `shiftGuatemalaDateStr(rawDateStr, 1)` para ventas post-cierre), corregir el toggle de expansión/contracción del primer día y mostrar en cada jornada sus totales exactos y el 100% de sus ventas.
-- [x] Actualizadas y verificadas las suites `tests/events/events-clean-view-and-modal-radar.test.js` y `tests/events/event-full-jornadas-and-accurate-totals.test.js` (`65/65` junto con suites de jornada/inmutabilidad/cirugías, `265/265` unit tests PASS, `npm run harness:check` `HARNESS_PASS`).
+- [x] Eliminado de `src/components/manual-sale/hooks/useManualSaleCart.js` el motor automático de combos (`mediumCount`, `comboSavings`, `hasActiveCombo`, `comboTrios` y `effectiveDiscount`), calculando `grandTotal` y `salePayload.discount` exclusivamente con el descuento manual explícito (`0` por defecto).
+- [x] Retirados el banner `"🎉 Promo 3xQ165 aplicada..."` y las props `hasActiveCombo`, `comboSavings`, `comboTrios` y `mediumCount` de `src/components/manual-sale/PaymentSummaryBar.jsx` y `src/components/FastManualSaleForm.jsx` (`338L <= 350L`), pasando `discount={cart.discount}` directamente.
+- [x] Actualizada la suite `tests/sales/phase6-combos-offline-accelerators.test.js` certificando la política de precios 100% fijos sin promoción automática en 3 o 6 pósters medianos y verificando `0` rastros de `3xQ165`, `comboSavings` ni `hasActiveCombo` (`265/265` unit tests PASS, `npm run harness:check` `HARNESS_PASS`).
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones a `prisma/schema.prisma`; `Overall: 100/100`).
 
 ## Files Touched
-- `src/components/events/modals/EventSalesModal.jsx`
-- `src/components/events/daily/EventDayCard.jsx`
-- `src/components/EventsManagementView.jsx`
-- `tests/events/events-clean-view-and-modal-radar.test.js`
-- `tests/events/event-full-jornadas-and-accurate-totals.test.js`
+- `src/components/manual-sale/hooks/useManualSaleCart.js`
+- `src/components/manual-sale/PaymentSummaryBar.jsx`
+- `src/components/FastManualSaleForm.jsx`
+- `tests/sales/phase6-combos-offline-accelerators.test.js`
 - `feature_list.json`
 - `sprint-contract.md`
 - `progress.md`
 - `session-handoff.md`
 
 ## Recommended Next Step
-- El backlog actual (`feat-000..029`) está 100% completado y certificado (`WIP = 0`). Listo para recibir la siguiente solicitud funcional o desplegar a producción si el usuario lo indica.
+- El backlog actual (`feat-000..030`) está 100% completado y certificado (`WIP = 0`). Listo para recibir la siguiente solicitud funcional o desplegar a producción si el usuario lo indica.
