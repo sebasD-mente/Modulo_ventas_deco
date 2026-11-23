@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-22 23:45
-**Session ID:** sesion-040 (Planificación y Declaración en el Arnés de `feat-028` y `feat-029`: Desbloqueo de Límite de 50 Transacciones, Carga Completa de Todas las Jornadas/Ventas, Recaudación Exacta y Rediseño del Encabezado del Evento)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..027` en `done`; `feat-028` y `feat-029` en `not-started`)
+**Last Updated:** 2026-11-22 23:54
+**Session ID:** sesion-041 (Implementación y Certificación de `feat-028`: Desbloqueo de Límite de 50 Transacciones, Carga Completa de Todas las Jornadas/Ventas y Resumen Contable Autoritativo de Recaudación)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..028` en `done`; `feat-029` en `not-started`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -117,12 +117,16 @@
   - Creado `src/components/manual-sale/ArchivedWebOrdersSection.jsx` (`131L <= 150L`, `min-h-[44px]`, `0` clases `amber-*`/`orange-*`) con panel inferior plegable `'Pedidos Archivados (N)'`, resumen del pedido (`#CP-XXXX`, cliente, teléfono, ítems y total cotizado), botón `'Revivir pedido'` (`PATCH /api/sales/web-orders/:id/restore`) y opción de eliminación definitiva.
   - Ampliado `src/components/manual-sale/hooks/useWebOrderImport.js` (`278L <= 280L`) para consultar `status=ALL&limit=150`, separar `pendingOrders` y `archivedOrders`, disparar reconciliación silenciosa con `decovintage.online` (`/api/sales/web-orders/sync` con throttle de 20s) al abrir el modal, y exponer `archiveWebOrder` y `reviveWebOrder` actualizando al instante `pendingCount` y `onPendingCountChange`.
   - Integrado el botón `'Archivar'` inmediatamente a la par de `'Cargar al Formulario'` y el panel inferior `ArchivedWebOrdersSection` tanto en `src/components/manual-sale/WebOrdersImportModal.jsx` (`278L <= 280L`) como en `src/components/WebOrdersInboxView.jsx` (`274L <= 280L`), cableado en `src/components/FastManualSaleForm.jsx` (`340L <= 350L`) y `src/App.jsx` (`395L <= 420L`), y creada la suite `tests/sales/web-orders-archive-and-revive-ui.test.js`.
+- [x] **Desbloqueo del Límite de 50 Transacciones en Eventos, Carga Completa de Todas las Jornadas y Resumen Contable Autoritativo de Recaudación `feat-028` (`61/61` `event-full-jornadas` + `daily-shift-closing` + `m4` + `counter-sales` + `surgery-056` + `online-history` PASS, `265/265` unit tests PASS, `npm run harness:check` `HARNESS_PASS`, `bash ./init.sh` `100/100`)**:
+  - Elevado el límite por defecto en `getEventSalesList` (`server/services/sales/saleKpiService.js`, `507L <= 520L`) de `50` a `5000` (con tope `10000` y soporte `limit='all'`), eliminando el truncamiento a 50 celdas que ocultaba ventas y días pasados en ferias multi-día.
+  - Aislado el filtro histórico de stand (`!date && !month && isStand`) para incluir las ventas propias del stand (`{ eventId }`) y restringir `pickupEventId === eventId` exclusivamente a retiros ya liquidados en ese stand (`balanceDue <= 0` con pagos `'[SALDO]'`), enriqueciendo `standCollectedAmount`, `standCollectedAt` y `standCollectedPayments` y calculando un bloque autoritativo `summary: { totalTransactions, totalSold, paymentTotals: { EFECTIVO, TARJETA, TRANSFERENCIA, OTRO } }` sobre el 100% de las transacciones del evento (expuesto también en `server/controllers/saleController.js`, `154L <= 160L`).
+  - Actualizado `viewEventSales` en `src/components/events/hooks/useEventsManager.js` (`225L <= 230L`) para consultar `/api/sales/events/${event.id}?limit=5000`, drenar páginas siguientes si `pagination.hasNext` es `true` y almacenar `eventSalesSummary`.
+  - Creada la suite `tests/events/event-full-jornadas-and-accurate-totals.test.js` (`3/3 PASS`).
 
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..027` en `done`; `feat-028` y `feat-029` declaradas en `not-started` para la siguiente sesión limpia).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..028` en `done`; `feat-029` en `not-started`).
 
 ### What's Next
-- [ ] **`feat-028` (`not-started`, P0)**: Desbloqueo del límite de 50 transacciones en eventos (`getEventSalesList` en `saleKpiService.js <= 520L`, `saleController.js <= 160L` y `viewEventSales` en `useEventsManager.js <= 230L`), carga completa de todas las jornadas/ventas y resumen contable autoritativo `summary` (`totalTransactions`, `totalSold`, `paymentTotals`) sin recortes.
 - [ ] **`feat-029` (`not-started`, P0, `dependencies: ["feat-028"]`)**: Rediseño del encabezado dentro del evento (`EventSalesModal.jsx <= 380L` y `EventDayCard.jsx <= 180L`) con Nombre y Ubicación del Evento como título principal (eliminando `'Radar Financiero Ferial'`, lo del `'20%'` y el badge `'FASE 2: GASTOS...'`), redistribución espacial, recaudación inferior 100% exacta y listado completo de todas las jornadas y todas las ventas al entrar a cada día.
 
 ## Blockers / Risks

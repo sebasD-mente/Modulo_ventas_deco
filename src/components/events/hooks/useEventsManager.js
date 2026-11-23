@@ -16,7 +16,7 @@ export function useEventsManager({ onEventActivated, onEventsChanged } = {}) {
     }
   };
   const [usersList, setUsersList] = useState([]);
-  const [selectedEventForSales, setSelectedEventForSales] = useState(null), [eventSalesList, setEventSalesList] = useState([]), [eventClosingsList, setEventClosingsList] = useState([]), [isLoadingSales, setIsLoadingSales] = useState(false);
+  const [selectedEventForSales, setSelectedEventForSales] = useState(null), [eventSalesList, setEventSalesList] = useState([]), [eventSalesSummary, setEventSalesSummary] = useState(null), [eventClosingsList, setEventClosingsList] = useState([]), [isLoadingSales, setIsLoadingSales] = useState(false);
   const [activatingEvent, setActivatingEvent] = useState(null), [sellerGoogleEmail, setSellerGoogleEmail] = useState(''), [sellerName, setSellerName] = useState(''), [isSubmittingActivation, setIsSubmittingActivation] = useState(false);
   const [eventToArchive, setEventToArchive] = useState(null), [isSubmittingArchive, setIsSubmittingArchive] = useState(false);
   const [eventToDelete, setEventToDelete] = useState(null), [isSubmittingDelete, setIsSubmittingDelete] = useState(false), [deleteErrorMsg, setDeleteErrorMsg] = useState(null);
@@ -53,14 +53,26 @@ export function useEventsManager({ onEventActivated, onEventsChanged } = {}) {
   }, [isSuperAdmin]);
 
   const viewEventSales = async (event) => {
-    setSelectedEventForSales(event); setIsLoadingSales(true);
+    setSelectedEventForSales(event); setIsLoadingSales(true); setEventSalesSummary(null);
     try {
       const [salesRes, closingsRes] = await Promise.all([
-        authFetch(`/api/sales/events/${event.id}`),
+        authFetch(`/api/sales/events/${event.id}?limit=5000`),
         authFetch(`/api/closings/events/${event.id}`),
       ]);
       const [salesJson, closingsJson] = await Promise.all([salesRes.json(), closingsRes.json()]);
-      if (salesJson.success) setEventSalesList(salesJson.data || []);
+      if (salesJson.success) {
+        let allSales = Array.isArray(salesJson.data) ? [...salesJson.data] : [];
+        let nextPage = salesJson.pagination?.hasNext ? (salesJson.pagination.page || 1) + 1 : null;
+        while (nextPage) {
+          const nextRes = await authFetch(`/api/sales/events/${event.id}?page=${nextPage}&limit=5000`);
+          const nextJson = await nextRes.json();
+          if (!nextJson.success || !Array.isArray(nextJson.data) || nextJson.data.length === 0) break;
+          allSales = allSales.concat(nextJson.data);
+          nextPage = nextJson.pagination?.hasNext ? nextPage + 1 : null;
+        }
+        setEventSalesList(allSales);
+        setEventSalesSummary(salesJson.summary || null);
+      }
       if (closingsJson.success) setEventClosingsList(closingsJson.data || []);
     } catch (e) { console.error(e); }
     finally { setIsLoadingSales(false); }
@@ -199,7 +211,7 @@ export function useEventsManager({ onEventActivated, onEventsChanged } = {}) {
     usersList, loadUsers,
     archivedSearchQuery, setArchivedSearchQuery, archivedDateFilter, setArchivedDateFilter,
     showArchivedSection, setShowArchivedSection, filteredArchivedEvents,
-    selectedEventForSales, setSelectedEventForSales, eventSalesList, eventClosingsList, isLoadingSales, viewEventSales,
+    selectedEventForSales, setSelectedEventForSales, eventSalesList, eventSalesSummary, eventClosingsList, isLoadingSales, viewEventSales,
     activatingEvent, setActivatingEvent, openActivationModal, sellerGoogleEmail, setSellerGoogleEmail,
     sellerName, setSellerName, isSubmittingActivation, handleConfirmActivation,
     eventToArchive, setEventToArchive, isSubmittingArchive, handleConfirmArchive, handleUnarchiveEvent,

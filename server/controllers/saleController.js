@@ -63,7 +63,7 @@ export async function getEventSalesList(req, res) {
     const { date, month, page, limit } = req.query;
     const result = await getEventSalesServiceList({ tenantId: req.tenantId, eventId: req.params.eventId, date, month, page, limit });
     return res.json({
-      success: true, data: result.sales, count: result.sales.length,
+      success: true, data: result.sales, count: result.sales.length, summary: result.summary,
       pagination: {
         total: result.total, page: result.page, limit: result.limit,
         totalPages: result.totalPages, hasNext: result.hasNext, hasPrev: result.hasPrev,

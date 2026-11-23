@@ -853,7 +853,7 @@
       "area": "events-full-jornadas-and-authoritative-recaudacion-backend",
       "user_visible_behavior": "Al abrir cualquier evento (activo o archivado), el sistema carga el 100% de sus transacciones y de sus jornadas sin el corte artificial de 50 ventas, asegurando que ningún día pasado quede incompleto o con totales falsos y que la recaudación por métodos de pago refleje siempre la totalidad real del evento.",
       "priority": "P0",
-      "status": "not-started",
+      "status": "done",
       "dependencies": [
         "feat-027"
       ],
@@ -871,7 +871,8 @@
         "node scripts/validate-harness.mjs --min-score 100",
         "npm run harness:check"
       ],
-      "notes": "Ejecutar bajo Modo Diario Ágil (WIP = 1). Guardarraíles estrictos de líneas (m4-closing-immutability-thumbnails.test.js): saleKpiService.js <= 520L, saleController.js <= 160L, useEventsManager.js <= 230L. Cero lectura de .env, cero cambios en prisma/schema.prisma y 0 CRLF."
+      "evidence": "node --test tests/events/event-full-jornadas-and-accurate-totals.test.js tests/sales/daily-shift-closing-rollover.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js tests/sales/counter-sales-pending-balance-segregation.test.js tests/adversarial/surgery-056-permanent-pos-and-pickup-accounting.test.js tests/sales/online-sales-history-and-purge.test.js -> Exit code 0 (61/61 PASS across 18 suites in 498.25ms: getEventSalesList default limit raised to 5000 with 10000/all cap returning 161/161 transactions across 4 full jornadas without 50-item truncation, stand historical filter isolating settled [SALDO] pickups and excluding pending balanceDue>0 & online deposits, authoritative summary { totalTransactions: 161, totalSold: 12830, paymentTotals: { EFECTIVO: 3955, TARJETA: 4000, TRANSFERENCIA: 4875, OTRO: 0 } } preserved even under limit=50, saleController 154L<=160L exposing summary, useEventsManager 225L<=230L querying limit=5000 + draining pagination + storing eventSalesSummary, saleKpiService 507L<=520L); npm run harness:check -> status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 33.18s (check-architecture PASS, validate-harness 100/100, 205 secrets OK, 293 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1575 modules PASS); bash ./init.sh -> Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS); 0 CRLF.",
+      "notes": "Modo Diario Ágil bajo WIP = 1 completado en sesion-041. Guardarraíles estrictos de líneas verificados: saleKpiService.js 507L <= 520L, saleController.js 154L <= 160L, useEventsManager.js 225L <= 230L. Cero lectura de .env, cero cambios en prisma/schema.prisma y 0 CRLF."
     },
     {
       "id": "feat-029",
