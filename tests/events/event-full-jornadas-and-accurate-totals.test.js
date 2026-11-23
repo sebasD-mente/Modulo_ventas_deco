@@ -10,7 +10,12 @@ process.env.GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || 'test-client-id.a
 process.env.SUPER_ADMIN_EMAILS = process.env.SUPER_ADMIN_EMAILS || 'superadmin@dekolabs.org';
 
 import { prisma } from '../../server/config/prisma.js';
-import { getEventSalesList, getGuatemalaDayRange } from '../../server/services/sales/saleKpiService.js';
+import {
+  getEventSalesList,
+  getGuatemalaDayRange,
+  shiftGuatemalaDateStr,
+  canDayClosingRolloverToNextDay,
+} from '../../server/services/sales/saleKpiService.js';
 import { getEventSalesList as getEventSalesListController } from '../../server/controllers/saleController.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -304,5 +309,100 @@ describe('📊 Desbloqueo de Límite de 50 Ventas, Jornadas Completas y Recaudac
     const dayCardLines = dayCardSrc.trim().split('\n').length;
     assert.ok(modalLines <= 380, `EventSalesModal.jsx debe respetar <= 380 líneas (actual: ${modalLines})`);
     assert.ok(dayCardLines <= 180, `EventDayCard.jsx debe respetar <= 180 líneas (actual: ${dayCardLines})`);
+  });
+
+  it('5. Escenario Cayalá (feat-031): Sábado 14 (Q 6,409) y Domingo 15 (Q 6,500) jamás se fusionan en Q 12,909 aunque el Sábado 14 tenga un CashClosing matutino o sobrescrito', () => {
+    const modalSrc = fs.readFileSync(path.join(ROOT, 'src/components/events/modals/EventSalesModal.jsx'), 'utf-8');
+    assert.ok(modalSrc.includes('canDayClosingRolloverToNextDay'), 'EventSalesModal debe proteger el rollover con canDayClosingRolloverToNextDay');
+    assert.ok(modalSrc.includes('canRolloverByDate.get(rawDateStr)'), 'EventSalesModal debe verificar canRolloverByDate antes de desplazar ventas a D+1');
+
+    // Construir ventas reales del Sábado 14 de noviembre (Q 6,409.00) y Domingo 15 de noviembre (Q 6,500.00) -> Total combinado Q 12,909.00
+    const saturdaySales = [
+      { id: 'sat-1', createdAt: '2026-11-14T10:15:00.000-06:00', totalAmount: 1409, payments: [{ method: 'EFECTIVO', amount: 1409 }] },
+      { id: 'sat-2', createdAt: '2026-11-14T14:30:00.000-06:00', totalAmount: 2500, payments: [{ method: 'TARJETA', amount: 2500 }] },
+      { id: 'sat-3', createdAt: '2026-11-14T19:45:00.000-06:00', totalAmount: 2500, payments: [{ method: 'TRANSFERENCIA', amount: 2500 }] },
+    ];
+    const sundaySales = [
+      { id: 'sun-1', createdAt: '2026-11-15T11:00:00.000-06:00', totalAmount: 3000, payments: [{ method: 'EFECTIVO', amount: 3000 }] },
+      { id: 'sun-2', createdAt: '2026-11-15T17:20:00.000-06:00', totalAmount: 3500, payments: [{ method: 'TARJETA', amount: 3500 }] },
+    ];
+    const allCayalaSales = [...sundaySales, ...saturdaySales];
+
+    // Caso A: Cierre del Sábado 14 con timestamp matutino (08:30 CST, anterior a todas las ventas del sábado)
+    const morningClosingSat = {
+      id: 'closing-sat-morning',
+      closingType: 'DIARIO',
+      closingDate: '2026-11-14T08:30:00.000-06:00',
+      totalSalesCount: 1,
+      grossTotal: 100,
+    };
+    assert.equal(
+      canDayClosingRolloverToNextDay(morningClosingSat, saturdaySales),
+      false,
+      'Un cierre matutino (preClosingCount === 0) jamás debe empujar la jornada del Sábado 14 al Domingo 15'
+    );
+
+    // Caso B: Cierre del Sábado 14 sobrescrito por el antiguo cashClosing.update (closingDate 15:00 pero totalSalesCount=3 / grossTotal=6409 ya cubre todo el sábado)
+    const overwrittenClosingSat = {
+      id: 'closing-sat-overwritten',
+      closingType: 'DIARIO',
+      closingDate: '2026-11-14T15:00:00.000-06:00',
+      totalSalesCount: 3,
+      grossTotal: 6409,
+    };
+    assert.equal(
+      canDayClosingRolloverToNextDay(overwrittenClosingSat, saturdaySales),
+      false,
+      'Un cierre cuyo totalSalesCount/grossTotal ya consolidó el 100% del día jamás debe desplazar ventas a D+1'
+    );
+
+    // Caso C: Cierre automático de medianoche
+    const autoMidnightClosingSat = {
+      id: 'closing-sat-auto',
+      closingType: 'AUTOMATICO_MEDIANOCHE',
+      closingDate: '2026-11-14T12:00:00.000-06:00',
+      totalSalesCount: 1,
+      grossTotal: 1409,
+    };
+    assert.equal(
+      canDayClosingRolloverToNextDay(autoMidnightClosingSat, saturdaySales),
+      false,
+      'Un cierre AUTOMATICO_MEDIANOCHE jamás debe desplazar ventas a D+1'
+    );
+
+    // Simular exactamente el agrupador groupedDays de EventSalesModal con el cierre matutino del Sábado 14
+    const closingByDate = new Map([['2026-11-14', morningClosingSat]]);
+    const rawSalesByDate = new Map();
+    allCayalaSales.forEach((sale) => {
+      const rawDateStr = getGuatemalaDayRange(sale.standCollectedAt || sale.createdAt).targetDate;
+      if (!rawSalesByDate.has(rawDateStr)) rawSalesByDate.set(rawDateStr, []);
+      rawSalesByDate.get(rawDateStr).push(sale);
+    });
+    const canRolloverByDate = new Map();
+    rawSalesByDate.forEach((rawDaySales, dStr) => {
+      canRolloverByDate.set(dStr, canDayClosingRolloverToNextDay(closingByDate.get(dStr), rawDaySales));
+    });
+
+    const groups = new Map();
+    allCayalaSales.forEach((sale) => {
+      const rawDateStr = getGuatemalaDayRange(sale.standCollectedAt || sale.createdAt).targetDate;
+      const dayClosing = closingByDate.get(rawDateStr);
+      const isPostClosingRollover = Boolean(
+        canRolloverByDate.get(rawDateStr) &&
+        dayClosing?.closingDate &&
+        new Date(sale.standCollectedAt || sale.createdAt).getTime() > new Date(dayClosing.closingDate).getTime()
+      );
+      const dateStr = isPostClosingRollover ? shiftGuatemalaDateStr(rawDateStr, 1) : rawDateStr;
+      if (!groups.has(dateStr)) groups.set(dateStr, []);
+      groups.get(dateStr).push(sale);
+    });
+
+    assert.equal(groups.size, 2, 'Deben existir 2 jornadas independientes: Sábado 14 (2026-11-14) y Domingo 15 (2026-11-15)');
+    const satGroup = groups.get('2026-11-14') || [];
+    const sunGroup = groups.get('2026-11-15') || [];
+    assert.equal(satGroup.length, 3);
+    assert.equal(sunGroup.length, 2);
+    assert.equal(satGroup.reduce((a, s) => a + s.totalAmount, 0), 6409, 'Sábado 14 debe conservar sus Q 6,409.00');
+    assert.equal(sunGroup.reduce((a, s) => a + s.totalAmount, 0), 6500, 'Domingo 15 debe mostrar solo sus Q 6,500.00 (no Q 12,909.00)');
   });
 });

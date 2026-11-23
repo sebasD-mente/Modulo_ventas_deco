@@ -1,5 +1,5 @@
 import { prisma } from '../../config/prisma.js';
-import { getGuatemalaDayRange, getEventKPIs, shiftGuatemalaDateStr } from './saleKpiService.js';
+import { getGuatemalaDayRange, getEventKPIs, shiftGuatemalaDateStr, canDayClosingRolloverToNextDay } from './saleKpiService.js';
 import { createCashClosingTransaction } from './cashClosingService.js';
 
 /**
@@ -63,36 +63,33 @@ export async function runMidnightClosingAudit(options = {}) {
             ? { lte: todayRange.endOfDay }
             : { lt: todayRange.startOfDay },
         },
-        select: {
-          id: true,
-          createdAt: true,
-          sellerId: true,
-        },
+        select: { id: true, createdAt: true, sellerId: true, totalAmount: true },
         orderBy: { createdAt: 'asc' },
       });
 
       if (!candidateSales || candidateSales.length === 0) continue;
 
-      const rawDates = new Set();
+      const salesByRawDay = new Map();
       for (const sale of candidateSales) {
-        rawDates.add(getGuatemalaDayRange(sale.createdAt).targetDate);
+        const dStr = getGuatemalaDayRange(sale.createdAt).targetDate;
+        if (!salesByRawDay.has(dStr)) salesByRawDay.set(dStr, []);
+        salesByRawDay.get(dStr).push(sale);
       }
 
       const closingByDay = new Map();
-      for (const rawDay of Array.from(rawDates).sort()) {
+      const canRolloverByDay = new Map();
+      for (const rawDay of Array.from(salesByRawDay.keys()).sort()) {
         const dayRange = getGuatemalaDayRange(rawDay);
         const closing = await prisma.cashClosing.findFirst({
           where: {
             tenantId: event.tenantId,
             eventId: event.id,
-            closingDate: {
-              gte: dayRange.startOfDay,
-              lte: dayRange.endOfDay,
-            },
+            closingDate: { gte: dayRange.startOfDay, lte: dayRange.endOfDay },
           },
           orderBy: { closingDate: 'desc' },
         });
         closingByDay.set(rawDay, closing || null);
+        canRolloverByDay.set(rawDay, canDayClosingRolloverToNextDay(closing, salesByRawDay.get(rawDay)));
       }
 
       const candidateShiftDates = new Set();
@@ -102,6 +99,7 @@ export async function runMidnightClosingAudit(options = {}) {
         const rawDay = getGuatemalaDayRange(sale.createdAt).targetDate;
         const rawClosing = closingByDay.get(rawDay);
         const rolledOver = Boolean(
+          canRolloverByDay.get(rawDay) &&
           rawClosing?.closingDate &&
           new Date(sale.createdAt).getTime() > new Date(rawClosing.closingDate).getTime()
         );

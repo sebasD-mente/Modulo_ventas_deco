@@ -34,41 +34,55 @@ export function shiftGuatemalaDateStr(dateStr, deltaDays = 1) {
   return utcNoon.toISOString().slice(0, 10);
 }
 
+export function canDayClosingRolloverToNextDay(dayClosing, rawDaySales = []) {
+  if (!dayClosing?.closingDate || dayClosing.closingType === 'AUTOMATICO_MEDIANOCHE') return false;
+  const closeMs = new Date(dayClosing.closingDate).getTime();
+  if (Number.isNaN(closeMs) || !Array.isArray(rawDaySales) || rawDaySales.length === 0) return false;
+  let preClosingCount = 0, postClosingCount = 0, rawDayTotal = 0;
+  for (const s of rawDaySales) {
+    const tsMs = new Date(s.standCollectedAt || s.createdAt).getTime();
+    if (!Number.isNaN(tsMs) && tsMs > closeMs) postClosingCount += 1;
+    else preClosingCount += 1;
+    rawDayTotal += Number(s.standCollectedAmount ?? s.totalAmount ?? 0);
+  }
+  const closedCount = Number(dayClosing.totalSalesCount || 0);
+  const closedGross = Number(dayClosing.grossTotal || 0);
+  if ((closedCount > 0 && closedCount >= rawDaySales.length) || (closedGross > 0 && rawDayTotal > 0 && closedGross >= Number(rawDayTotal.toFixed(2)))) return false;
+  return preClosingCount > 0 && postClosingCount > 0 && preClosingCount >= postClosingCount;
+}
+
 async function findStandDayClosing(client, { tenantId, eventId, startOfDay, endOfDay }) {
   if (!client?.cashClosing || !eventId) return null;
-  const where = {
-    ...(tenantId ? { tenantId } : {}),
-    eventId,
-    closingDate: { gte: startOfDay, lte: endOfDay },
-  };
+  const where = { ...(tenantId ? { tenantId } : {}), eventId, closingDate: { gte: startOfDay, lte: endOfDay } };
   try {
-    if (typeof client.cashClosing.findFirst === 'function') {
-      return await client.cashClosing.findFirst({ where, orderBy: { closingDate: 'desc' } });
-    }
+    if (typeof client.cashClosing.findFirst === 'function') return await client.cashClosing.findFirst({ where, orderBy: { closingDate: 'desc' } });
     if (typeof client.cashClosing.findMany === 'function') {
       const list = await client.cashClosing.findMany({ where, orderBy: { closingDate: 'desc' }, take: 1 });
       return list?.[0] || null;
     }
-  } catch (_) {
-    return null;
-  }
+  } catch (_) { return null; }
   return null;
+}
+
+async function findStandRawDaySales(client, { tenantId, eventId, startOfDay, endOfDay }) {
+  if (typeof client?.sale?.findMany !== 'function' || !eventId) return null;
+  try {
+    return await client.sale.findMany({
+      where: { ...(tenantId ? { tenantId } : {}), eventId, status: { not: 'ANULADA' }, createdAt: { gte: startOfDay, lte: endOfDay } },
+      select: { id: true, createdAt: true, totalAmount: true },
+    });
+  } catch (_) { return null; }
 }
 
 /**
  * Resuelve la ventana contable exacta de una jornada para un stand físico:
- * - Si hoy ya tiene CashClosing (y no se está generando ese cierre), limpia Nueva Venta dejando solo
+ * - Si hoy ya tiene CashClosing válido (y no se está generando ese cierre), limpia Nueva Venta dejando solo
  *   ventas post-cierre (createdAt > dayClosing.closingDate) que pasan a D+1.
- * - Si el día consultado está abierto y D-1 tuvo cierre temprano, incorpora las ventas post-cierre de D-1.
- * - Si es un día pasado ya cerrado, acota el techo en dayClosing.closingDate.
+ * - Si el día consultado está abierto y D-1 tuvo cierre temprano elegible, incorpora las ventas post-cierre de D-1.
+ * - Si es un día pasado con rollover elegible hacia D+1, acota el techo en dayClosing.closingDate.
  */
 export async function resolveStandShiftWindow({
-  tenantId,
-  eventId,
-  date,
-  forClosing = false,
-  now = null,
-  client = prisma,
+  tenantId, eventId, date, forClosing = false, now = null, client = prisma,
 }) {
   const { targetDate, startOfDay, endOfDay } = getGuatemalaDayRange(date);
   if (Number.isNaN(startOfDay.getTime()) || Number.isNaN(endOfDay.getTime())) return null;
@@ -77,17 +91,9 @@ export async function resolveStandShiftWindow({
   const isStand = Boolean(eventId && eventId !== 'evt-ventas-redes-online');
   if (!isStand) {
     return {
-      targetDate,
-      startOfDay,
-      endOfDay,
-      fromMs: startOfDay.getTime(),
-      toMs: endOfDay.getTime(),
-      createdAtFilter: { gte: startOfDay, lte: endOfDay },
-      dayClosing: null,
-      prevClosing: null,
-      isPostClosingRolloverWindow: false,
-      effectiveShiftDate: targetDate,
-      isOpenShift: targetDate >= todayStr,
+      targetDate, startOfDay, endOfDay, fromMs: startOfDay.getTime(), toMs: endOfDay.getTime(),
+      createdAtFilter: { gte: startOfDay, lte: endOfDay }, dayClosing: null, prevClosing: null,
+      isPostClosingRolloverWindow: false, effectiveShiftDate: targetDate, isOpenShift: targetDate >= todayStr,
     };
   }
 
@@ -98,46 +104,47 @@ export async function resolveStandShiftWindow({
     findStandDayClosing(client, { tenantId, eventId, startOfDay, endOfDay }),
   ]);
 
+  const [prevRawSales, todayRawSales] = await Promise.all([
+    prevClosing?.closingDate ? findStandRawDaySales(client, { tenantId, eventId, startOfDay: prevStart, endOfDay: prevEnd }) : Promise.resolve(null),
+    dayClosing?.closingDate ? findStandRawDaySales(client, { tenantId, eventId, startOfDay, endOfDay }) : Promise.resolve(null),
+  ]);
+
   if (!forClosing && targetDate === todayStr && dayClosing?.closingDate) {
     const closeDt = new Date(dayClosing.closingDate);
     if (!Number.isNaN(closeDt.getTime())) {
-      return {
-        targetDate,
-        startOfDay,
-        endOfDay,
-        fromMs: closeDt.getTime() + 1,
-        toMs: endOfDay.getTime(),
-        createdAtFilter: { gt: closeDt, lte: endOfDay },
-        dayClosing,
-        prevClosing,
-        isPostClosingRolloverWindow: true,
-        effectiveShiftDate: shiftGuatemalaDateStr(targetDate, 1),
-        isOpenShift: true,
-      };
+      const postCount = Array.isArray(todayRawSales)
+        ? todayRawSales.filter((s) => new Date(s.createdAt).getTime() > closeDt.getTime()).length
+        : 0;
+      const isLiveShiftClosed = postCount === 0 || canDayClosingRolloverToNextDay(dayClosing, todayRawSales);
+      if (isLiveShiftClosed) {
+        return {
+          targetDate, startOfDay, endOfDay, fromMs: closeDt.getTime() + 1, toMs: endOfDay.getTime(),
+          createdAtFilter: { gt: closeDt, lte: endOfDay }, dayClosing, prevClosing,
+          isPostClosingRolloverWindow: true, effectiveShiftDate: shiftGuatemalaDateStr(targetDate, 1), isOpenShift: true,
+        };
+      }
     }
   }
 
   const prevCloseDt = prevClosing?.closingDate ? new Date(prevClosing.closingDate) : null;
   const hasPrevRollover = Boolean(
-    prevCloseDt && !Number.isNaN(prevCloseDt.getTime()) && prevCloseDt.getTime() < prevEnd.getTime()
+    prevCloseDt && !Number.isNaN(prevCloseDt.getTime()) && prevCloseDt.getTime() < prevEnd.getTime() &&
+    (prevRawSales === null ? prevClosing.closingType !== 'AUTOMATICO_MEDIANOCHE' : canDayClosingRolloverToNextDay(prevClosing, prevRawSales))
   );
   const dayCloseDt = !forClosing && dayClosing?.closingDate ? new Date(dayClosing.closingDate) : null;
-  const effectiveUpper = dayCloseDt && !Number.isNaN(dayCloseDt.getTime()) ? dayCloseDt : endOfDay;
+  const hasDayRollover = Boolean(
+    dayCloseDt && !Number.isNaN(dayCloseDt.getTime()) &&
+    (todayRawSales === null ? dayClosing.closingType !== 'AUTOMATICO_MEDIANOCHE' : canDayClosingRolloverToNextDay(dayClosing, todayRawSales))
+  );
+  const effectiveUpper = hasDayRollover ? dayCloseDt : endOfDay;
 
   return {
-    targetDate,
-    startOfDay,
-    endOfDay,
+    targetDate, startOfDay, endOfDay,
     fromMs: hasPrevRollover ? prevCloseDt.getTime() + 1 : startOfDay.getTime(),
     toMs: effectiveUpper.getTime(),
-    createdAtFilter: hasPrevRollover
-      ? { gt: prevCloseDt, lte: effectiveUpper }
-      : { gte: startOfDay, lte: effectiveUpper },
-    dayClosing,
-    prevClosing,
-    isPostClosingRolloverWindow: false,
-    effectiveShiftDate: targetDate,
-    isOpenShift: !dayClosing && targetDate >= todayStr,
+    createdAtFilter: hasPrevRollover ? { gt: prevCloseDt, lte: effectiveUpper } : { gte: startOfDay, lte: effectiveUpper },
+    dayClosing, prevClosing, isPostClosingRolloverWindow: false,
+    effectiveShiftDate: targetDate, isOpenShift: !dayClosing && targetDate >= todayStr,
   };
 }
 

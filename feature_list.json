@@ -938,7 +938,7 @@
       "area": "events-historical-shift-separation-and-rollover-guard",
       "user_visible_behavior": "Al abrir el historial de ventas del evento de Cayalá (o cualquier evento ferial), el Sábado 14 de noviembre y el Domingo 15 de noviembre aparecen siempre como dos jornadas independientes con sus ventas y totales reales de cada día (sin fusionarse en Q 12,909 en el domingo y sin desaparecer el sábado), sin alterar ni poner en riesgo ningún registro de venta en la base de datos.",
       "priority": "P0",
-      "status": "not-started",
+      "status": "done",
       "dependencies": [
         "feat-030"
       ],
@@ -957,8 +957,8 @@
         "node scripts/validate-harness.mjs --min-score 100",
         "npm run harness:check"
       ],
-      "evidence": "",
-      "notes": "SEGURIDAD DE DATOS INNEGOCIABLE: 0 borrados, 0 updates destructivos sobre Sale, SaleItem o SalePayment, y 0 cambios a prisma/schema.prisma. Mantener EventSalesModal.jsx <= 380L, saleKpiService.js <= 520L y conservar las subcadenas 'shiftGuatemalaDateStr(rawDateStr, 1)' y 'new Date(sale.createdAt).getTime() > new Date(dayClosing.closingDate).getTime()' en EventSalesModal.jsx (auditadas por daily-shift-closing-rollover.test.js test 5)."
+      "evidence": "node --test tests/events/event-full-jornadas-and-accurate-totals.test.js tests/sales/daily-shift-closing-rollover.test.js tests/events/events-clean-view-and-modal-radar.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js tests/adversarial/surgery-053-multi-event-radar-contracts.test.js tests/adversarial/surgery-058-accounting-transparency-and-breakdown.test.js tests/adversarial/surgery-065-events-compact-cards-and-back-navigation.test.js -> Exit code 0 (67/67 PASS across 28 suites in 341.18ms: canDayClosingRolloverToNextDay prevents morning/overwritten/AUTOMATICO_MEDIANOCHE closings from shifting Saturday Nov 14 Q 6,409 into Sunday Nov 15 Q 6,500 in Cayalá, preserving 2 separate jornadas 2026-11-14 and 2026-11-15 with exact individual totals instead of merging into Q 12,909, while legitimate post-closing straggler sale D->D+1 rollover passes 100%, EventSalesModal.jsx 375L<=380L, saleKpiService.js 514L<=520L, midnightClosingService.js 189L<=200L); npm run harness:check -> status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 34.32s (check-architecture PASS, validate-harness 100/100, 205 secrets OK, 293 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1575 modules PASS); bash ./init.sh -> Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS); 0 CRLF.",
+      "notes": "Modo Diario Ágil bajo WIP = 1 completado en sesion-044. SEGURIDAD DE DATOS CUMPLIDA AL 100%: 0 borrados, 0 updates destructivos sobre Sale, SaleItem o SalePayment, y 0 cambios a prisma/schema.prisma. EventSalesModal.jsx 375L <= 380L, saleKpiService.js 514L <= 520L, midnightClosingService.js 189L <= 200L, 0 CRLF."
     }
   ]
 }

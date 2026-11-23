@@ -4,12 +4,13 @@ Este documento materializa la **Observabilidad de Proceso (Antes de Codificar)**
 
 ---
 
-## Estado Actual del Contrato (`WIP = 0` — `feat-031` Declarada para Próxima Sesión Limpia)
-- **Última tarea certificada:** `feat-030` (`done`, P0 — Retiro Total de la Promoción Automática de 3 Pósters Medianos `3xQ165` en Nueva Venta de Mostrador).
+## Estado Actual del Contrato (`WIP = 0` — `feat-031` Completada y Certificada)
+- **Última tarea certificada:** `feat-031` (`done`, P0 — Separación Exacta de Jornadas Históricas Sábado 14 vs Domingo 15 en Cayalá y Guardarraíl Anti-Fusión de Días por Cierres Matutinos o Sobrescritos).
 - **Tareas en ejecución (`WIP = 0`):**
-  - Ninguna activa en este turno (`feat-000..030` en `done`).
-- **Siguiente tarea lista para ejecutar en sesión limpia (`not-started`):**
-  - **`feat-031`** (P0): Separación Exacta de Jornadas Históricas (Sábado 14 vs Domingo 15 en Cayalá) y Guardarraíl Anti-Fusión de Días por Cierres Matutinos o Sobrescritos.
+  - Ninguna activa (`feat-000..031` en `done`).
+- **Exclusiones explícitas cumplidas (`Out of Scope`):**
+  - `0` ejecuciones de `DELETE`, `UPDATE` o mutación sobre `Sale`, `SaleItem`, `SalePayment` o `CashClosing` en la base de datos.
+  - `0` alteraciones a `prisma/schema.prisma`.
 
 ---
 

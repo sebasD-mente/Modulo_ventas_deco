@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-23 07:53
-**Session ID:** sesion-043 (Implementación y Certificación de `feat-030` + Diagnóstico en Solo-Lectura y Declaración de `feat-031`: Separación Exacta de Jornadas Sábado 14 vs Domingo 15 en Cayalá sin Riesgo para Datos de Ventas)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..030` en `done`; `feat-031` en `not-started`)
+**Last Updated:** 2026-11-23 08:07
+**Session ID:** sesion-044 (Implementación y Certificación de `feat-031`: Separación Exacta de Jornadas Sábado 14 vs Domingo 15 en Cayalá y Guardarraíl Anti-Fusión de Días por Cierres Matutinos o Sobrescritos)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..031` en `done`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -132,11 +132,16 @@
   - Eliminados el banner `"🎉 Promo 3xQ165 aplicada..."` y las props `hasActiveCombo`, `comboSavings`, `comboTrios` y `mediumCount` en `src/components/manual-sale/PaymentSummaryBar.jsx` (`126L`) y `src/components/FastManualSaleForm.jsx` (`338L <= 350L`), pasando `discount={cart.discount}` directamente y conservando los campos de descuento manual autorizado y motivo.
   - Actualizada la suite `tests/sales/phase6-combos-offline-accelerators.test.js` para certificar la política de precios 100% fijos sin promoción automática en 3 o 6 pósters medianos y verificar `0` rastros de `3xQ165`, `Promo 3x`, `comboSavings`, `hasActiveCombo` y `comboTrios`.
 
+- [x] **Separación Exacta de Jornadas Históricas (Sábado 14 vs Domingo 15 en Cayalá) y Guardarraíl Anti-Fusión de Días por Cierres Matutinos o Sobrescritos `feat-031` (`67/67` `event-full-jornadas` + `daily-shift-closing` + `events-clean-view` + `m4` + `surgery-053/058/065` PASS, `265/265` unit tests PASS, `npm run harness:check` `HARNESS_PASS`, `bash ./init.sh` `100/100`)**:
+  - Implementado `canDayClosingRolloverToNextDay` y pre-agrupación civil `rawSalesByDate` (`America/Guatemala`) en `src/components/events/modals/EventSalesModal.jsx` (`375L <= 380L`), impidiendo que un `CashClosing` matutino (`preClosingCount === 0`), minoritario (`preClosingCount < postClosingCount`), sobrescrito (`totalSalesCount >= rawDaySales.length` o `grossTotal >= rawDayTotal` por el antiguo `cashClosing.update`) o `AUTOMATICO_MEDIANOCHE` desplace toda la jornada del día `D` (ej. Sábado 14 de noviembre en Cayalá) hacia `D + 1` (Domingo 15 de noviembre), conservando las subcadenas requeridas por `daily-shift-closing-rollover.test.js` test 5.
+  - Exportado `canDayClosingRolloverToNextDay` e integrado en `resolveStandShiftWindow` (`server/services/sales/saleKpiService.js`, `514L <= 520L`) y `runMidnightClosingAudit` (`server/services/sales/midnightClosingService.js`, `189L <= 200L`), garantizando que ni los KPIs diarios ni el cierre automático nocturno fusionen días históricos mientras el rollover legítimo `D -> D + 1` de ventas residuales post-cierre sigue operando al 100%.
+  - Añadidas las pruebas de regresión del escenario Cayalá (`Q 6,409 + Q 6,500` separados en 2 jornadas independientes en vez de fusionarse en `Q 12,909`) en `tests/events/event-full-jornadas-and-accurate-totals.test.js` y `tests/sales/daily-shift-closing-rollover.test.js`, con **cero modificación ni riesgo sobre registros de ventas en PostgreSQL**.
+
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..030` en `done`).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..031` en `done`).
 
 ### What's Next
-- **[ ] `feat-031` (`not-started`, P0)**: Separación Exacta de Jornadas Históricas (Sábado 14 vs Domingo 15 en Cayalá) y Guardarraíl Anti-Fusión de Días por Cierres Matutinos o Sobrescritos (`EventSalesModal.jsx`, `saleKpiService.js`, `midnightClosingService.js` y suites de regresión), garantizando cero modificación ni riesgo sobre los registros de ventas en PostgreSQL.
+- Todas las tareas en `feature_list.json` (`feat-000..031`) se encuentran completadas y certificadas (`done`).
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).
@@ -199,19 +204,24 @@
   - Alternatives considered: (a) Aumentar únicamente un límite fijo pequeño en frontend sin devolver `summary` autoritativo ni drenar páginas (descartado porque cualquier evento extenso podría volver a truncar datos y falsear totales); (b) Hacer todo en una sola tarea monolítica mezclando contratos de agregación backend con rediseño visual de modales (descartado para preservar trazabilidad limpia bajo `WIP = 1`).
   - Resolution: Se dividió el trabajo en 2 tareas secuenciales P0: **`feat-028`** (backend `saleKpiService.js <= 520L` + `saleController.js <= 160L` + hook `useEventsManager.js <= 230L`: elevar `limit` por defecto a `5000` / tope `10000` / `'all'`, aislar retiros en stand solo a cobros `[SALDO]` liquidados, exponer `summary` autoritativo con `totalTransactions`, `totalSold` y `paymentTotals`, y drenar todas las páginas en `viewEventSales`) y **`feat-029`** (UI `EventSalesModal.jsx <= 380L` + `EventDayCard.jsx <= 180L` + `EventsManagementView.jsx`: titular la tarjeta superior con Nombre y Ubicación del Evento sin `'Radar Financiero Ferial'`, `'20%'` ni badge `'FASE 2...'`, alimentar `Recaudación` inferior con el 100% real de transacciones/`summary.paymentTotals`, y listar todas las jornadas con sus totales, desgloses por método de pago y listado completo de ventas al entrar a cada día).
 
+- **Guardarraíl de Elegibilidad de Rollover `canDayClosingRolloverToNextDay` para Impedir Fusión de Jornadas Históricas (`feat-031` — Implementado en `sesion-044`)**:
+  - Context: En el evento de Cayalá, el Sábado 14 de noviembre y el Domingo 15 de noviembre se fusionaban visualmente en una sola jornada del domingo 15 por `Q 12,909` (ocultando el sábado 14), porque el registro `CashClosing` del sábado 14 tenía un `closingDate` matutino (anterior a las ventas del sábado o cuyo `closingDate` no fue actualizado cuando el antiguo `prisma.cashClosing.update` recalculó `totalSalesCount` y `grossTotal` al final del sábado), haciendo que `sale.createdAt > dayClosing.closingDate` desplazara el 100% de las ventas del sábado 14 al domingo 15 mediante `shiftGuatemalaDateStr(rawDateStr, 1)`.
+  - Alternatives considered: (a) Ejecutar un script SQL que modifique o elimine registros `CashClosing` o `Sale` en PostgreSQL (descartado por directriz estricta de cero riesgo para los datos de ventas e inmutabilidad histórica); (b) Desactivar por completo el rollover post-cierre `D -> D + 1` (descartado porque rompería `feat-013` para ventas legítimas de último minuto tras cerrar caja).
+  - Resolution: Se implementó `canDayClosingRolloverToNextDay(dayClosing, rawDaySales)` en `EventSalesModal.jsx` (`375L <= 380L`), `saleKpiService.js` (`514L <= 520L`) y `midnightClosingService.js` (`189L <= 200L`), exigiendo que un cierre solo pueda desplazar ventas post-cierre a `D + 1` si es `DIARIO` (no `AUTOMATICO_MEDIANOCHE`), ocurrió después de ventas reales del día (`preClosingCount > 0`), las ventas previas al cierre representan la jornada principal (`preClosingCount >= postClosingCount`), y el cierre no consolidó ya todas las ventas o el monto total del día (`totalSalesCount < rawDaySales.length` y `grossTotal < rawDayTotal`).
+
 ## Files Modified This Session
-- `src/components/events/modals/EventSalesModal.jsx` — Rediseño del encabezado con Nombre y Ubicación del Evento como título principal, retiro de `'Radar Financiero Ferial'`, `'20%'` y badge `'FASE 2...'`, recaudación inferior alimentada por `salesSummary?.paymentTotals` + `standCollectedPayments`, agrupación completa de jornadas por `standCollectedAt || createdAt` y corrección del toggle del primer día (`370L <= 380L`, `0 CRLF`).
-- `src/components/events/daily/EventDayCard.jsx` — Uso de `standCollectedAt || createdAt`, `standCollectedPayments` y `standCollectedAmount ?? totalAmount` para mostrar con exactitud todas las ventas al desplegar cada jornada (`165L <= 180L`, `0 CRLF`).
-- `src/components/EventsManagementView.jsx` — Cableado de `salesSummary={m.eventSalesSummary}` hacia `EventSalesModal` (`219L`, `0 CRLF`).
-- `tests/events/events-clean-view-and-modal-radar.test.js` y `tests/events/event-full-jornadas-and-accurate-totals.test.js` — Contratos actualizados y verificados para `feat-029` (`0 CRLF`).
-- `feature_list.json`, `sprint-contract.md`, `progress.md` y `session-handoff.md` — Cierre certificado de `feat-029` (`WIP = 0`, `0 CRLF`).
+- `src/components/events/modals/EventSalesModal.jsx` — Incorporado `canDayClosingRolloverToNextDay` y pre-agrupación `rawSalesByDate` para impedir que cierres matutinos o sobrescritos fusionen jornadas completas en `D + 1` (`375L <= 380L`, `0 CRLF`).
+- `server/services/sales/saleKpiService.js` — Exportado `canDayClosingRolloverToNextDay` e integrado en `resolveStandShiftWindow` con `findStandRawDaySales` (`514L <= 520L`, `0 CRLF`).
+- `server/services/sales/midnightClosingService.js` — Integrado `canDayClosingRolloverToNextDay` en `runMidnightClosingAudit` (`189L <= 200L`, `0 CRLF`).
+- `tests/events/event-full-jornadas-and-accurate-totals.test.js` y `tests/sales/daily-shift-closing-rollover.test.js` — Añadidas pruebas de regresión del escenario Cayalá (`2026-11-14` Sábado 14 `Q 6,409` y `2026-11-15` Domingo 15 `Q 6,500` separados en 2 jornadas independientes sin fusionarse en `Q 12,909`) (`0 CRLF`).
+- `feature_list.json`, `sprint-contract.md`, `progress.md` y `session-handoff.md` — Cierre certificado de `feat-031` (`WIP = 0`, `0 CRLF`).
 
 ## Verification Evidence
-- [x] `node --test tests/events/event-full-jornadas-and-accurate-totals.test.js tests/events/events-clean-view-and-modal-radar.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js tests/adversarial/surgery-053-multi-event-radar-contracts.test.js tests/adversarial/surgery-058-accounting-transparency-and-breakdown.test.js tests/adversarial/surgery-065-events-compact-cards-and-back-navigation.test.js tests/sales/daily-shift-closing-rollover.test.js` -> `Exit code 0 (65/65 PASS across 28 suites in 335.85ms)`.
-- [x] `npm run harness:check` -> `status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 34.26s (check-architecture PASS, validate-harness 100/100, 205 secrets OK, 293 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1575 modules PASS)`.
+- [x] `node --test tests/events/event-full-jornadas-and-accurate-totals.test.js tests/sales/daily-shift-closing-rollover.test.js tests/events/events-clean-view-and-modal-radar.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js tests/adversarial/surgery-053-multi-event-radar-contracts.test.js tests/adversarial/surgery-058-accounting-transparency-and-breakdown.test.js tests/adversarial/surgery-065-events-compact-cards-and-back-navigation.test.js` -> `Exit code 0 (67/67 PASS across 28 suites in 341.18ms)`.
+- [x] `npm run harness:check` -> `status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 34.32s (check-architecture PASS, validate-harness 100/100, 205 secrets OK, 293 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1575 modules PASS)`.
 - [x] `bash ./init.sh` -> `Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS)`.
 - [x] `bash scripts/check-architecture.sh` -> `Exit code 0 (0 violations)`.
 - [x] `node scripts/validate-harness.mjs --min-score 100` -> `Overall: 100/100 (25/25 PASS, WIP = 0 <= 1, sequential DAG valid)`.
 
 ## Notes for Next Session
-1. Todas las tareas declaradas en `feature_list.json` (`feat-000..029`) están en estado `"done"` y verificadas con `Overall: 100/100`.
+1. Todas las tareas declaradas en `feature_list.json` (`feat-000..031`) están en estado `"done"` y verificadas con `Overall: 100/100`.

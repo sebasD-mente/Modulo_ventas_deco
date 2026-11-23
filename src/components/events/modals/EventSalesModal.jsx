@@ -20,11 +20,23 @@ const shiftGuatemalaDateStr = (dateStr, deltaDays = 1) => {
 const formatSpanishDate = (dateStr) => {
   if (!dateStr) return '';
   const [y, m, d] = dateStr.split('-').map(Number);
-  const dateObj = new Date(y, m - 1, d);
-  const formatted = dateObj.toLocaleDateString('es-GT', {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
-  });
+  const formatted = new Date(y, m - 1, d).toLocaleDateString('es-GT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+};
+
+const canDayClosingRolloverToNextDay = (dayClosing, rawDaySales = []) => {
+  if (!dayClosing?.closingDate || dayClosing.closingType === 'AUTOMATICO_MEDIANOCHE' || !rawDaySales.length) return false;
+  const closeMs = new Date(dayClosing.closingDate).getTime();
+  let preClosingCount = 0, postClosingCount = 0, rawDayTotal = 0;
+  rawDaySales.forEach((s) => {
+    const tsMs = new Date(s.standCollectedAt || s.createdAt).getTime();
+    if (tsMs > closeMs) postClosingCount += 1; else preClosingCount += 1;
+    rawDayTotal += Number(s.standCollectedAmount ?? s.totalAmount ?? 0);
+  });
+  const closedCount = Number(dayClosing.totalSalesCount || 0);
+  const closedGross = Number(dayClosing.grossTotal || 0);
+  if ((closedCount > 0 && closedCount >= rawDaySales.length) || (closedGross > 0 && rawDayTotal > 0 && closedGross >= Number(rawDayTotal.toFixed(2)))) return false;
+  return preClosingCount > 0 && postClosingCount > 0 && preClosingCount >= postClosingCount;
 };
 
 export default function EventSalesModal({ event, salesList, salesSummary = null, closingsList = [], sales, isLoading, onClose, onManageExpenses }) {
@@ -43,9 +55,7 @@ export default function EventSalesModal({ event, salesList, salesSummary = null,
     }
     const totals = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0, OTRO: 0 };
     list.forEach((sale) => {
-      const effectivePayments = Array.isArray(sale.standCollectedPayments)
-        ? sale.standCollectedPayments
-        : (sale.payments || []);
+      const effectivePayments = Array.isArray(sale.standCollectedPayments) ? sale.standCollectedPayments : (sale.payments || []);
       effectivePayments.forEach((p) => {
         const m = totals[p.method] !== undefined ? p.method : 'OTRO';
         totals[m] = Number((totals[m] + Number(p.amount || 0)).toFixed(2));
@@ -55,8 +65,7 @@ export default function EventSalesModal({ event, salesList, salesSummary = null,
   }, [list, salesSummary]);
 
   const closingsSummary = useMemo(() => {
-    let reconciled = 0;
-    let autoMidnight = 0;
+    let reconciled = 0, autoMidnight = 0;
     (closingsList || []).forEach((c) => {
       if (c.closingType === 'DIARIO') reconciled += 1;
       else if (c.closingType === 'AUTOMATICO_MEDIANOCHE') autoMidnight += 1;
@@ -76,12 +85,24 @@ export default function EventSalesModal({ event, salesList, salesSummary = null,
       }
     });
 
+    const rawSalesByDate = new Map();
+    list.forEach((sale) => {
+      const rawDateStr = getGuatemalaDateStr(sale.standCollectedAt || sale.createdAt);
+      if (!rawSalesByDate.has(rawDateStr)) rawSalesByDate.set(rawDateStr, []);
+      rawSalesByDate.get(rawDateStr).push(sale);
+    });
+    const canRolloverByDate = new Map();
+    rawSalesByDate.forEach((rawDaySales, dStr) => {
+      canRolloverByDate.set(dStr, canDayClosingRolloverToNextDay(closingByDate.get(dStr), rawDaySales));
+    });
+
     const groups = new Map();
     list.forEach((sale) => {
       const effectiveTimestamp = sale.standCollectedAt || sale.createdAt;
       const rawDateStr = getGuatemalaDateStr(effectiveTimestamp);
       const dayClosing = closingByDate.get(rawDateStr);
       const isPostClosingRollover = Boolean(
+        canRolloverByDate.get(rawDateStr) &&
         dayClosing?.closingDate &&
         (sale.standCollectedAt
           ? new Date(sale.standCollectedAt).getTime() > new Date(dayClosing.closingDate).getTime()
@@ -95,14 +116,10 @@ export default function EventSalesModal({ event, salesList, salesSummary = null,
     const sortedDates = Array.from(groups.keys()).sort((a, b) => b.localeCompare(a));
     return sortedDates.map((dateStr) => {
       const daySales = groups.get(dateStr) || [];
-      const totalSold = Number(
-        daySales.reduce((acc, s) => acc + Number(s.standCollectedAmount ?? s.totalAmount ?? 0), 0).toFixed(2)
-      );
+      const totalSold = Number(daySales.reduce((acc, s) => acc + Number(s.standCollectedAmount ?? s.totalAmount ?? 0), 0).toFixed(2));
       const paymentTotals = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0, OTRO: 0 };
       daySales.forEach((s) => {
-        const effectivePayments = Array.isArray(s.standCollectedPayments)
-          ? s.standCollectedPayments
-          : (s.payments || []);
+        const effectivePayments = Array.isArray(s.standCollectedPayments) ? s.standCollectedPayments : (s.payments || []);
         effectivePayments.forEach((p) => {
           const m = paymentTotals[p.method] !== undefined ? p.method : 'OTRO';
           paymentTotals[m] = Number((paymentTotals[m] + Number(p.amount || 0)).toFixed(2));
@@ -124,28 +141,16 @@ export default function EventSalesModal({ event, salesList, salesSummary = null,
   const totalExpenses = Number(fin.totalExpenses || 0);
   const standRentCost = Number(fin.standRentCost || 0);
   const otherOperationalCost = Number(fin.otherOperationalCost || 0);
-  const cumulativeSold = Number(
-    fin.cumulativeSold !== undefined
-      ? fin.cumulativeSold
-      : (salesSummary?.totalSold !== undefined ? salesSummary.totalSold : (event.totalSold || 0))
-  );
+  const cumulativeSold = Number(fin.cumulativeSold !== undefined ? fin.cumulativeSold : (salesSummary?.totalSold !== undefined ? salesSummary.totalSold : (event.totalSold || 0)));
   const dailySold = Number(fin.dailySold !== undefined ? fin.dailySold : (groupedDays.find((d) => d.isToday)?.totalSold || 0));
   const preProductionBalance = Number(fin.preProductionBalance !== undefined ? fin.preProductionBalance : (cumulativeSold - totalExpenses));
   const healthySalesTarget = Number(fin.healthySalesTarget20Pct || 0);
-  const standRentRatioPct = Number(
-    fin.standRentRatioPct !== undefined
-      ? fin.standRentRatioPct
-      : (standRentCost > 0 && cumulativeSold > 0 ? ((standRentCost / cumulativeSold) * 100).toFixed(1) : 0)
-  );
+  const standRentRatioPct = Number(fin.standRentRatioPct !== undefined ? fin.standRentRatioPct : (standRentCost > 0 && cumulativeSold > 0 ? ((standRentCost / cumulativeSold) * 100).toFixed(1) : 0));
   const isHealthyRentTarget = standRentCost > 0 && standRentRatioPct <= 20;
   const totalEventDays = Number(fin.totalEventDays || 1);
   const requiredDailyRunRate = Number(fin.requiredDailyRunRate || 0);
   const requiredDailyMediumPosters = Number(fin.requiredDailyMediumPosters || 0);
-  const healthyTargetProgress = Number(
-    fin.healthyTargetProgress !== undefined
-      ? fin.healthyTargetProgress
-      : (healthySalesTarget > 0 ? Math.min(100, Math.round((cumulativeSold / healthySalesTarget) * 100)) : 0)
-  );
+  const healthyTargetProgress = Number(fin.healthyTargetProgress !== undefined ? fin.healthyTargetProgress : (healthySalesTarget > 0 ? Math.min(100, Math.round((cumulativeSold / healthySalesTarget) * 100)) : 0));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">

@@ -719,4 +719,89 @@ describe('🔒 Ciclo Contable Estricto de Jornada Diaria y Traspaso Post-Cierre 
     const indexCode = fs.readFileSync(path.join(ROOT, 'server/index.js'), 'utf-8');
     assert.ok(indexCode.includes('hour === 23 && minute === 59'), 'server/index.js debe vigilar puntualmente las 23:59 CST');
   });
+
+  it('6. Guardarraíl Anti-Fusión Cayalá (feat-031): cierre matutino o sobrescrito en Sábado 14 jamás fusiona Q 6,409 + Q 6,500 = Q 12,909 en Domingo 15', async () => {
+    const satDate = '2026-11-14';
+    const sunDate = '2026-11-15';
+
+    const harness = installInMemoryPrismaHarness({
+      initialSales: [
+        {
+          id: 'cayala-sat-1',
+          saleNumber: 'CAYA-0101',
+          tenantId: 'tenant-1',
+          eventId: 'evt-stand-1',
+          sellerId: 'seller-1',
+          status: 'COMPLETADA',
+          totalAmount: 3409,
+          balanceDue: 0,
+          createdAt: `${satDate}T11:30:00.000-06:00`,
+          items: [{ id: 'is1', description: 'Pósters Sábado Mañana', quantity: 10, unitPrice: 340.9, subtotal: 3409 }],
+          payments: [{ id: 'ps1', method: 'EFECTIVO', amount: 3409, createdAt: `${satDate}T11:30:00.000-06:00` }],
+        },
+        {
+          id: 'cayala-sat-2',
+          saleNumber: 'CAYA-0102',
+          tenantId: 'tenant-1',
+          eventId: 'evt-stand-1',
+          sellerId: 'seller-1',
+          status: 'COMPLETADA',
+          totalAmount: 3000,
+          balanceDue: 0,
+          createdAt: `${satDate}T18:15:00.000-06:00`,
+          items: [{ id: 'is2', description: 'Pósters Sábado Tarde', quantity: 10, unitPrice: 300, subtotal: 3000 }],
+          payments: [{ id: 'ps2', method: 'TARJETA', amount: 3000, createdAt: `${satDate}T18:15:00.000-06:00` }],
+        },
+        {
+          id: 'cayala-sun-1',
+          saleNumber: 'CAYA-0201',
+          tenantId: 'tenant-1',
+          eventId: 'evt-stand-1',
+          sellerId: 'seller-1',
+          status: 'COMPLETADA',
+          totalAmount: 6500,
+          balanceDue: 0,
+          createdAt: `${sunDate}T15:00:00.000-06:00`,
+          items: [{ id: 'isu1', description: 'Pósters Domingo', quantity: 20, unitPrice: 325, subtotal: 6500 }],
+          payments: [{ id: 'psu1', method: 'EFECTIVO', amount: 6500, createdAt: `${sunDate}T15:00:00.000-06:00` }],
+        },
+      ],
+      initialClosings: [
+        {
+          id: 'closing-sat-morning',
+          tenantId: 'tenant-1',
+          eventId: 'evt-stand-1',
+          closingType: 'DIARIO',
+          closingDate: new Date(`${satDate}T08:30:00.000-06:00`),
+          grossTotal: 6409,
+          totalCashCalculated: 3409,
+          totalCashReported: 3409,
+          cashDifference: 0,
+          totalSalesCount: 2,
+        },
+      ],
+    });
+
+    try {
+      const satKpis = await getEventKPIs({
+        tenantId: 'tenant-1',
+        eventId: 'evt-stand-1',
+        date: satDate,
+        now: new Date('2026-11-23T10:00:00.000-06:00'),
+      });
+      assert.equal(satKpis.totalTransactions, 2, 'Sábado 14 debe conservar sus 2 transacciones');
+      assert.equal(satKpis.totalAmount, 6409, 'Sábado 14 debe conservar sus Q 6,409.00');
+
+      const sunKpis = await getEventKPIs({
+        tenantId: 'tenant-1',
+        eventId: 'evt-stand-1',
+        date: sunDate,
+        now: new Date('2026-11-23T10:00:00.000-06:00'),
+      });
+      assert.equal(sunKpis.totalTransactions, 1, 'Domingo 15 debe mostrar solo su transacción propia');
+      assert.equal(sunKpis.totalAmount, 6500, 'Domingo 15 debe mostrar Q 6,500.00 y jamás Q 12,909.00');
+    } finally {
+      harness.restore();
+    }
+  });
 });
