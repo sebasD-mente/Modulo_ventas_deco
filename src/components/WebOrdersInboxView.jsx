@@ -1,15 +1,16 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Globe, RefreshCw, Search, ArrowRight, Trash2, RotateCcw,
+  Globe, RefreshCw, Search, ArrowRight, Archive, Trash2, RotateCcw,
   CheckCircle2, ShoppingBag, User, Phone, MapPin, ExternalLink, Clock, Loader2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { formatWebOrderSourceLabel, formatWebMaterialLabel } from './manual-sale/hooks/useWebOrderImport';
+import ArchivedWebOrdersSection from './manual-sale/ArchivedWebOrdersSection';
 
 const STATUS_TABS = [
   { id: 'PENDIENTE', label: 'Pendientes', countKey: 'pending' },
   { id: 'IMPORTADO', label: 'Importados', countKey: 'imported' },
-  { id: 'DESCARTADO', label: 'Descartados', countKey: 'discarded' },
+  { id: 'DESCARTADO', label: 'Archivados', countKey: 'discarded' },
 ];
 
 function formatInboxDate(val) {
@@ -26,6 +27,7 @@ export default function WebOrdersInboxView({ onImportToSale, onCountsChanged }) 
   const [statusFilter, setStatusFilter] = useState('PENDIENTE');
   const [searchQuery, setSearchQuery] = useState('');
   const [orders, setOrders] = useState([]);
+  const [archivedOrders, setArchivedOrders] = useState([]);
   const [counts, setCounts] = useState({ pending: 0, imported: 0, discarded: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -37,12 +39,14 @@ export default function WebOrdersInboxView({ onImportToSale, onCountsChanged }) 
   const loadOrders = useCallback(async (targetStatus = statusFilter, query = searchQuery, mutated = false) => {
     setIsLoading(true);
     try {
-      const params = new URLSearchParams({ status: targetStatus, limit: '100' });
+      const params = new URLSearchParams({ status: 'ALL', limit: '150' });
       if (query.trim()) params.set('search', query.trim());
       const res = await authFetch(`/api/sales/web-orders?${params.toString()}`);
       const json = await res.json();
       if (res.ok && json.success) {
-        setOrders(Array.isArray(json.data) ? json.data : []);
+        const all = Array.isArray(json.data) ? json.data : [];
+        setOrders(all.filter((o) => (o.status || 'PENDIENTE') === targetStatus));
+        setArchivedOrders(all.filter((o) => o.status === 'DESCARTADO'));
         if (json.counts) { setCounts(json.counts); onCountsChangedRef.current?.(json.counts, { mutated }); }
       }
     } catch (err) {
@@ -59,11 +63,10 @@ export default function WebOrdersInboxView({ onImportToSale, onCountsChanged }) 
 
   const handleSync = async () => {
     if (isSyncing) return;
-    setIsSyncing(true);
-    setFeedback(null);
+    setIsSyncing(true); setFeedback(null);
     try {
       const res = await authFetch('/api/sales/web-orders/sync', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'PENDIENTE', limit: 100 }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'ALL', limit: 200 }),
       });
       const json = await res.json().catch(() => ({}));
       setFeedback({
@@ -73,35 +76,30 @@ export default function WebOrdersInboxView({ onImportToSale, onCountsChanged }) 
       await loadOrders(statusFilter, searchQuery, true);
     } catch {
       setFeedback({ text: 'Error de red sincronizando pedidos web.', isError: true });
-    } finally {
-      setIsSyncing(false);
-    }
+    } finally { setIsSyncing(false); }
   };
 
   const mutateOrderStatus = async (order, action) => {
     const isDelete = action === 'delete';
     const isDiscard = action === 'discard';
-    setActingId(order.id);
-    setFeedback(null);
+    setActingId(order.id); setFeedback(null);
     try {
       const url = isDelete ? `/api/sales/web-orders/${order.id}` : `/api/sales/web-orders/${order.id}/${action}`;
       const res = await authFetch(url, {
         method: isDelete ? 'DELETE' : 'PATCH',
         headers: isDiscard ? { 'Content-Type': 'application/json' } : undefined,
-        body: isDiscard ? JSON.stringify({ reason: 'Descartado desde Bandeja Web' }) : undefined,
+        body: isDiscard ? JSON.stringify({ reason: 'Archivado desde Bandeja Web' }) : undefined,
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) throw new Error(json.error || 'No se pudo actualizar el pedido web.');
       const okMsg = isDelete
         ? `Pedido #${order.orderNumber} eliminado definitivamente.`
-        : isDiscard ? `Pedido #${order.orderNumber} movido a descartados.` : `Pedido #${order.orderNumber} restaurado a pendientes.`;
+        : isDiscard ? `Pedido #${order.orderNumber} archivado.` : `Pedido #${order.orderNumber} revivido y devuelto a pendientes.`;
       setFeedback({ text: okMsg, isError: false });
       await loadOrders(statusFilter, searchQuery, true);
     } catch (err) {
       setFeedback({ text: err.message, isError: true });
-    } finally {
-      setActingId(null);
-    }
+    } finally { setActingId(null); }
   };
 
   return (
@@ -113,7 +111,7 @@ export default function WebOrdersInboxView({ onImportToSale, onCountsChanged }) 
               <Globe className="w-5 h-5 text-emerald-400 shrink-0" />
               <span>Bandeja de Pedidos Web</span>
             </h2>
-            <p className="text-xs text-neutral-400">Pedidos recibidos desde decovintage.online listos para revisar e importar a venta</p>
+            <p className="text-xs text-neutral-400">Pedidos recibidos desde decovintage.online listos para revisar, archivar o importar a venta</p>
           </div>
           <button
             type="button" data-testid="inbox-sync-web-orders-btn" onClick={handleSync} disabled={isSyncing}
@@ -152,23 +150,14 @@ export default function WebOrdersInboxView({ onImportToSale, onCountsChanged }) 
         </div>
 
         {feedback && (
-          <div className={`p-3 rounded-xl text-xs font-semibold ${feedback.isError ? 'bg-red-500/10 border border-red-500/30 text-red-300' : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300'}`}>
-            {feedback.text}
-          </div>
+          <div className={`p-3 rounded-xl text-xs font-semibold ${feedback.isError ? 'bg-red-500/10 border border-red-500/30 text-red-300' : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300'}`}>{feedback.text}</div>
         )}
       </div>
 
       {isLoading ? (
-        <div className="py-16 flex flex-col items-center justify-center text-neutral-400 text-xs gap-2">
-          <Loader2 className="w-6 h-6 text-emerald-400 animate-spin" />
-          <span>Cargando pedidos web...</span>
-        </div>
+        <div className="py-16 flex flex-col items-center justify-center text-neutral-400 text-xs gap-2"><Loader2 className="w-6 h-6 text-emerald-400 animate-spin" /><span>Cargando pedidos web...</span></div>
       ) : orders.length === 0 ? (
-        <div className="p-10 rounded-3xl bg-[#121212] border border-neutral-800 text-center space-y-2">
-          <Globe className="w-8 h-8 mx-auto text-neutral-600" />
-          <p className="text-sm font-bold text-neutral-300">Sin pedidos en esta bandeja</p>
-          <p className="text-xs text-neutral-500">Usa el botón Actualizar para sincronizar desde la página web.</p>
-        </div>
+        <div className="p-10 rounded-3xl bg-[#121212] border border-neutral-800 text-center space-y-2"><Globe className="w-8 h-8 mx-auto text-neutral-600" /><p className="text-sm font-bold text-neutral-300">Sin pedidos en esta bandeja</p><p className="text-xs text-neutral-500">Usa el botón Actualizar para sincronizar desde la página web.</p></div>
       ) : (
         <div className="space-y-3">
           {orders.map((order) => {
@@ -231,9 +220,9 @@ export default function WebOrdersInboxView({ onImportToSale, onCountsChanged }) 
                     <div className="flex items-center gap-2 flex-wrap">
                       <button
                         type="button" data-testid={`inbox-discard-btn-${order.orderNumber}`} disabled={actingId === order.id} onClick={() => mutateOrderStatus(order, 'discard')}
-                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-black hover:bg-red-950/40 border border-neutral-800 text-neutral-300 hover:text-red-300 font-bold text-xs flex items-center justify-center gap-1.5 text-center transition-colors cursor-pointer disabled:opacity-50"
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-black hover:bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 text-center transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        <Trash2 className="w-4 h-4 shrink-0" /><span>Descartar</span>
+                        <Archive className="w-4 h-4 shrink-0" /><span>Archivar</span>
                       </button>
                       <button
                         type="button" data-testid={`inbox-import-btn-${order.orderNumber}`} onClick={() => onImportToSale?.(order)}
@@ -256,7 +245,7 @@ export default function WebOrdersInboxView({ onImportToSale, onCountsChanged }) 
                         type="button" data-testid={`inbox-restore-btn-${order.orderNumber}`} disabled={actingId === order.id} onClick={() => mutateOrderStatus(order, 'restore')}
                         className="min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-neutral-200 text-black font-bold text-xs flex items-center justify-center gap-1.5 text-center transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        <RotateCcw className="w-4 h-4 shrink-0" /><span>Restaurar a Pendientes</span>
+                        <RotateCcw className="w-4 h-4 shrink-0" /><span>Revivir pedido</span>
                       </button>
                     </div>
                   )}
@@ -272,6 +261,13 @@ export default function WebOrdersInboxView({ onImportToSale, onCountsChanged }) 
             );
           })}
         </div>
+      )}
+
+      {statusFilter === 'PENDIENTE' && (
+        <ArchivedWebOrdersSection
+          archivedOrders={archivedOrders} archivedCount={counts.discarded} actingOrderId={actingId}
+          onReviveOrder={(order) => mutateOrderStatus(order, 'restore')} onDeleteOrder={(order) => mutateOrderStatus(order, 'delete')}
+        />
       )}
     </div>
   );

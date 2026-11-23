@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-22 22:26
-**Session ID:** sesion-038 (Implementación y Certificación `feat-026`: Reconciliación Autoritativa de Borrados y Estados con Web Deco Vintage)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..026` en `done`; `feat-027` en `not-started`)
+**Last Updated:** 2026-11-22 22:40
+**Session ID:** sesion-039 (Implementación y Certificación `feat-027`: Botón `'Archivar'` junto a `'Cargar al Formulario'`, Decremento Exacto de Contador y Panel Inferior `'Pedidos Archivados'` con `'Revivir pedido'`)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..027` en `done`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -113,14 +113,16 @@
   - Extendido `server/validators/webOrderValidators.js` con `webOrderDeletedEventSchema` (`event: 'web_order.deleted'`) y `webOrderStatusUpdatedEventSchema` (`event: 'web_order.status_updated'`), y actualizado `syncWebOrdersSchema` con valores por defecto `status: 'ALL'` y `limit: 200`.
   - Implementado en `server/services/sales/webOrderInboxService.js` el procesamiento de `web_order.deleted` (eliminación física de órdenes `PENDIENTE` / `DESCARTADO` con `AuditLog` `PEDIDO_WEB_ELIMINADO_REMOTO`, preservando intactas las órdenes `IMPORTADO`) y `web_order.status_updated` (`CANCELADO -> DESCARTADO`, `PENDIENTE -> PENDIENTE`, `IMPORTADO -> IMPORTADO` sin revertir jamás órdenes `IMPORTADO`).
   - Actualizado `syncWebOrdersFromWeb` para consultar `GET ${baseUrl}/api/custom-orders/integration/inbox?status=ALL&limit=200`, sincronizar transiciones de estado remotas y ejecutar purga autoritativa con `deleteMany` sobre todo pedido local no `IMPORTADO` ausente en `decovintage.online` (con guardarraíl `webCreatedAt >= oldestRemoteDate` cuando `remoteOrders.length === safeLimit`), devolviendo `purgedCount` en `triggerWebOrdersSync` (`server/controllers/webOrderInboxController.js`) y creando la suite `tests/sales/web-orders-bidirectional-reconciliation.test.js`.
+- [x] **Botón `'Archivar'` junto a `'Cargar al Formulario'`, Decremento Exacto de Contador y Panel Inferior `'Pedidos Archivados'` con `'Revivir pedido'` `feat-027` (`31/31` `web-orders-archive-and-revive-ui` + `import-ui` + `bidirectional-reconciliation` + `pipeline-hardening` + `inbox-service` PASS, `265/265` unit tests PASS, `npm run harness:check` `HARNESS_PASS`, `bash ./init.sh` `100/100`)**:
+  - Creado `src/components/manual-sale/ArchivedWebOrdersSection.jsx` (`131L <= 150L`, `min-h-[44px]`, `0` clases `amber-*`/`orange-*`) con panel inferior plegable `'Pedidos Archivados (N)'`, resumen del pedido (`#CP-XXXX`, cliente, teléfono, ítems y total cotizado), botón `'Revivir pedido'` (`PATCH /api/sales/web-orders/:id/restore`) y opción de eliminación definitiva.
+  - Ampliado `src/components/manual-sale/hooks/useWebOrderImport.js` (`278L <= 280L`) para consultar `status=ALL&limit=150`, separar `pendingOrders` y `archivedOrders`, disparar reconciliación silenciosa con `decovintage.online` (`/api/sales/web-orders/sync` con throttle de 20s) al abrir el modal, y exponer `archiveWebOrder` y `reviveWebOrder` actualizando al instante `pendingCount` y `onPendingCountChange`.
+  - Integrado el botón `'Archivar'` inmediatamente a la par de `'Cargar al Formulario'` y el panel inferior `ArchivedWebOrdersSection` tanto en `src/components/manual-sale/WebOrdersImportModal.jsx` (`278L <= 280L`) como en `src/components/WebOrdersInboxView.jsx` (`274L <= 280L`), cableado en `src/components/FastManualSaleForm.jsx` (`340L <= 350L`) y `src/App.jsx` (`395L <= 420L`), y creada la suite `tests/sales/web-orders-archive-and-revive-ui.test.js`.
 
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..026` en `done`).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..027` en `done`).
 
 ### What's Next
-- **Siguiente tarea secuencial lista para ejecutar bajo `WIP = 1`:**
-  - **`feat-027` (`not-started`, P0, depende de `feat-026`):** Botón `'Archivar'` junto a `'Cargar al Formulario'`, decremento inmediato de notificaciones al cerrar venta o archivar, y panel inferior `'Pedidos Archivados'` con `'Revivir pedido'`.
-- **Coordinación con proyecto vecino:** Informe entregado en `C:\Users\sebas\Documents\nuve DRIVE\Comunicacion entre agentes\2026-11-20_INFORME_SINCRONIZACION_BORRADO_Y_ESTADOS_WEB_DECO_VINTAGE.md` para emisión de webhook Push en `deleteCustomOrder` y `updateCustomOrderStatus`.
+- Backlog actual (`feat-000..027`) 100% completado y verificado. Listo para nuevas solicitudes del propietario o despliegue a producción.
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).

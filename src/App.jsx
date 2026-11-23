@@ -191,6 +191,7 @@ function SalesTerminalMain() {
   }, [authFetch, token, isExclusiveVendedorRedes, isVendedor, isSuperAdmin]);
 
   const refreshMetrics = useCallback(async (override = null) => {
+    setWebOrdersRefreshKey((prev) => prev + 1);
     const targetId = (typeof override === 'object' && override !== null)
       ? (override.eventId || (override.location !== undefined ? override.id : activeEvent?.id))
       : (typeof override === 'string' ? override : activeEvent?.id);

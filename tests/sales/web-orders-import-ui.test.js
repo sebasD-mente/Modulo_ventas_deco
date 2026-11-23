@@ -380,10 +380,10 @@ describe('feat-023: Vista Bandeja Web y Botón "Importar Pedido Web" con Ventana
 
       assert.ok(inboxViewContent.includes("label: 'Pendientes'"));
       assert.ok(inboxViewContent.includes("label: 'Importados'"));
-      assert.ok(inboxViewContent.includes("label: 'Descartados'"));
+      assert.ok(inboxViewContent.includes("label: 'Archivados'"));
       assert.ok(inboxViewContent.includes('Importar a Venta'));
-      assert.ok(inboxViewContent.includes('Descartar'));
-      assert.ok(inboxViewContent.includes('Restaurar a Pendientes'));
+      assert.ok(inboxViewContent.includes('Archivar'));
+      assert.ok(inboxViewContent.includes('Revivir pedido'));
     });
   });
 

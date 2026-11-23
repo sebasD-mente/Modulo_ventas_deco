@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 
 export const WEB_ORDER_SOURCE_LABELS = {
   WEB_CART: 'Carrito Web',
@@ -23,8 +23,7 @@ export function isValidUuid(val) {
 }
 
 export function formatWebOrderSourceLabel(source) {
-  const key = String(source || '').trim().toUpperCase();
-  return WEB_ORDER_SOURCE_LABELS[key] || 'Pedido Web';
+  return WEB_ORDER_SOURCE_LABELS[String(source || '').trim().toUpperCase()] || 'Pedido Web';
 }
 
 export function formatWebMaterialLabel(material) {
@@ -40,34 +39,26 @@ export function mapWebOrderItemToCartItem(rawItem = {}, index = 0) {
   const hasCustomDims = widthCm > 0 && heightCm > 0;
   const material = String(rawItem.material || 'MDF_5_5MM').trim().toUpperCase();
   const isCustom = Boolean(
-    rawItem.isCustom === true ||
-    String(rawItem.sizeMode || '').toLowerCase() === 'custom' ||
-    hasCustomDims ||
-    material !== 'MDF_5_5MM'
+    rawItem.isCustom === true || String(rawItem.sizeMode || '').toLowerCase() === 'custom' ||
+    hasCustomDims || material !== 'MDF_5_5MM'
   );
-
   const quantity = Math.max(1, Math.floor(Number(rawItem.quantity) || 1));
   const unitPrice = Math.max(0, Number((Number(rawItem.unitPrice) || 0).toFixed(2)));
   const subtotal = Number((unitPrice * quantity).toFixed(2));
   const productId = !isCustom && isValidUuid(rawItem.productId) ? rawItem.productId.trim() : null;
-
   const customDimensions = rawItem.customDimensions
     ? String(rawItem.customDimensions).trim()
     : (hasCustomDims ? `Especial: ${widthCm} x ${heightCm} cm (Corte Taller)` : null);
-
   const imageUrl = rawItem.imageUrl || rawItem.customImageUrl || rawItem.thumbUrl || null;
   const thumbUrl = rawItem.thumbUrl || rawItem.imageUrl || rawItem.customImageUrl || null;
   const selectedSizeId = isCustom ? 'CUSTOM' : String(rawItem.sizeId || 'MEDIANO').toUpperCase();
   const stdRef = WEB_STANDARD_SIZES.find((s) => s.sizeId === selectedSizeId);
   const needsFallbackArtUrl = isCustom || !productId || !stdRef || Math.abs(stdRef.precio - unitPrice) > 0.01;
   const customImageUrl = rawItem.customImageUrl || (needsFallbackArtUrl ? (imageUrl || thumbUrl) : null);
-
   const description = String(
-    rawItem.description ||
-    rawItem.title ||
+    rawItem.description || rawItem.title ||
     (isCustom ? `Personalizado: Póster Web #${index + 1}` : `Póster Web #${index + 1}`)
   ).trim();
-
   const availableSizes = isCustom
     ? [{ sizeId: 'CUSTOM', nombre: customDimensions || rawItem.sizeLabel || 'Personalizado', precio: unitPrice }]
     : WEB_STANDARD_SIZES.map((s) => (s.sizeId === selectedSizeId ? { ...s, precio: unitPrice } : s));
@@ -111,64 +102,67 @@ export function filterWebOrdersByQuery(orders = [], rawQuery = '') {
 }
 
 export function useWebOrderImport({
-  enabled,
-  authFetch,
-  cart,
-  remoteForm,
-  setSaleMode,
-  incomingWebOrder = null,
-  onIncomingWebOrderConsumed = null,
-  onPendingCountChange = null,
-  refreshKey = 0,
+  enabled, authFetch, cart, remoteForm, setSaleMode,
+  incomingWebOrder = null, onIncomingWebOrderConsumed = null, onPendingCountChange = null, refreshKey = 0,
 }) {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [pendingOrders, setPendingOrders] = useState([]);
+  const [archivedOrders, setArchivedOrders] = useState([]);
   const [pendingCount, setPendingCount] = useState(0);
+  const [archivedCount, setArchivedCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoadingOrders, setIsLoadingOrders] = useState(false);
   const [isSyncingWeb, setIsSyncingWeb] = useState(false);
+  const [actingOrderId, setActingOrderId] = useState(null);
   const [modalFeedback, setModalFeedback] = useState(null);
+  const lastAutoSyncAtRef = useRef(0);
+  const onPendingCountChangeRef = useRef(onPendingCountChange);
+  onPendingCountChangeRef.current = onPendingCountChange;
 
   const fetchPendingOrders = useCallback(async () => {
     if (!enabled || typeof authFetch !== 'function') return;
     setIsLoadingOrders(true);
     try {
-      const res = await authFetch('/api/sales/web-orders?status=PENDIENTE&limit=100');
+      const res = await authFetch('/api/sales/web-orders?status=ALL&limit=150');
       const json = await res.json();
       if (res.ok && json.success) {
-        const list = Array.isArray(json.data) ? json.data : [];
-        const nextCount = Number(json.counts?.pending ?? list.length) || 0;
-        setPendingOrders(list);
-        setPendingCount(nextCount);
-        onPendingCountChange?.(nextCount);
+        const all = Array.isArray(json.data) ? json.data : [];
+        const pend = all.filter((o) => !o.status || o.status === 'PENDIENTE');
+        const arch = all.filter((o) => o.status === 'DESCARTADO');
+        const nextPendingCount = Number(json.counts?.pending ?? pend.length) || 0;
+        const nextArchivedCount = Number(json.counts?.discarded ?? arch.length) || 0;
+        setPendingOrders(pend); setArchivedOrders(arch);
+        setPendingCount(nextPendingCount); setArchivedCount(nextArchivedCount);
+        onPendingCountChangeRef.current?.(nextPendingCount);
       }
     } catch (err) {
-      console.warn('[useWebOrderImport] Error consultando pedidos web pendientes:', err);
+      console.warn('[useWebOrderImport] Error consultando pedidos web:', err);
     } finally {
       setIsLoadingOrders(false);
     }
-  }, [enabled, authFetch, onPendingCountChange]);
+  }, [enabled, authFetch]);
+
+  useEffect(() => { if (enabled) fetchPendingOrders(); }, [enabled, refreshKey, fetchPendingOrders]);
 
   useEffect(() => {
-    if (enabled) fetchPendingOrders();
-  }, [enabled, refreshKey, fetchPendingOrders]);
-
-  useEffect(() => {
-    if (isImportModalOpen && enabled) {
-      setModalFeedback(null);
-      fetchPendingOrders();
+    if (!isImportModalOpen || !enabled || typeof authFetch !== 'function') return;
+    setModalFeedback(null);
+    fetchPendingOrders();
+    if (Date.now() - lastAutoSyncAtRef.current > 20000) {
+      lastAutoSyncAtRef.current = Date.now();
+      authFetch('/api/sales/web-orders/sync', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'ALL', limit: 200 }),
+      }).then((r) => (r.ok ? fetchPendingOrders() : null)).catch(() => {});
     }
-  }, [isImportModalOpen, enabled, fetchPendingOrders]);
+  }, [isImportModalOpen, enabled, authFetch, fetchPendingOrders]);
 
   const handleSyncFromWeb = useCallback(async () => {
     if (isSyncingWeb || typeof authFetch !== 'function') return;
-    setIsSyncingWeb(true);
-    setModalFeedback(null);
+    setIsSyncingWeb(true); setModalFeedback(null);
     try {
+      lastAutoSyncAtRef.current = Date.now();
       const res = await authFetch('/api/sales/web-orders/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'PENDIENTE', limit: 100 }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'ALL', limit: 200 }),
       });
       const json = await res.json().catch(() => ({}));
       setModalFeedback({
@@ -178,37 +172,58 @@ export function useWebOrderImport({
       await fetchPendingOrders();
     } catch {
       setModalFeedback({ text: 'Error de red al sincronizar con decovintage.online.', isError: true });
-    } finally {
-      setIsSyncingWeb(false);
-    }
+    } finally { setIsSyncingWeb(false); }
   }, [isSyncingWeb, authFetch, fetchPendingOrders]);
+
+  const archiveWebOrder = useCallback(async (order) => {
+    if (!order?.id || typeof authFetch !== 'function') return;
+    setActingOrderId(order.id); setModalFeedback(null);
+    try {
+      const res = await authFetch(`/api/sales/web-orders/${order.id}/discard`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: 'Archivado por vendedor desde Módulo de Ventas' }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) throw new Error(json.error || 'No se pudo archivar el pedido web.');
+      if (remoteForm.linkedWebOrder?.id === order.id) remoteForm.setLinkedWebOrder(null);
+      setModalFeedback({ text: `Pedido #${order.orderNumber} archivado.`, isError: false });
+      await fetchPendingOrders();
+    } catch (err) {
+      setModalFeedback({ text: err.message, isError: true });
+    } finally { setActingOrderId(null); }
+  }, [authFetch, remoteForm, fetchPendingOrders]);
+
+  const reviveWebOrder = useCallback(async (order) => {
+    if (!order?.id || typeof authFetch !== 'function') return;
+    setActingOrderId(order.id); setModalFeedback(null);
+    try {
+      const res = await authFetch(`/api/sales/web-orders/${order.id}/restore`, { method: 'PATCH' });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) throw new Error(json.error || 'No se pudo revivir el pedido web.');
+      setModalFeedback({ text: `Pedido #${order.orderNumber} revivido y devuelto a pendientes.`, isError: false });
+      await fetchPendingOrders();
+    } catch (err) {
+      setModalFeedback({ text: err.message, isError: true });
+    } finally { setActingOrderId(null); }
+  }, [authFetch, fetchPendingOrders]);
 
   const importOrderToForm = useCallback(async (order) => {
     if (!order) return;
     setSaleMode?.('REDES_PERSONALIZADO');
-
     const rawItems = Array.isArray(order.items) ? order.items : [];
-    const mappedItems = rawItems.map((it, idx) => mapWebOrderItemToCartItem(it, idx));
-    cart.setCartItems(mappedItems);
-    cart.setDiscount(0);
-    remoteForm.setEditionDescription('');
-    remoteForm.setEditionCost('');
-    remoteForm.setSubmitError(null);
-    remoteForm.setRemoteSaleNotes(order.customerNotes ? String(order.customerNotes).trim() : '');
+    cart.setCartItems(rawItems.map((it, idx) => mapWebOrderItemToCartItem(it, idx)));
+    cart.setDiscount(0); remoteForm.setEditionDescription(''); remoteForm.setEditionCost('');
+    remoteForm.setSubmitError(null); remoteForm.setRemoteSaleNotes(order.customerNotes ? String(order.customerNotes).trim() : '');
 
     const draftCust = buildWebOrderCustomerDraft(order, remoteForm.departments);
     let matchedCrmCustomer = null;
-
     if (draftCust.lookupPhone && draftCust.lookupPhone.length >= 8 && typeof authFetch === 'function') {
       try {
         const res = await authFetch(`/api/customers?query=${encodeURIComponent(draftCust.lookupPhone)}`);
         const json = await res.json();
         if (res.ok && json.success) {
           const candidates = Array.isArray(json.data) ? json.data : (json.data?.customers || []);
-          matchedCrmCustomer = candidates.find((c) => {
-            const cDigits = String(c.phone || '').replace(/[^0-9]/g, '');
-            return cDigits.endsWith(draftCust.lookupPhone.slice(-8));
-          }) || null;
+          matchedCrmCustomer = candidates.find((c) => String(c.phone || '').replace(/[^0-9]/g, '').endsWith(draftCust.lookupPhone.slice(-8))) || null;
         }
       } catch { /* fallback to inline customer form */ }
     }
@@ -216,33 +231,25 @@ export function useWebOrderImport({
     const effectiveAddress = draftCust.deliveryAddress || matchedCrmCustomer?.deliveryAddress || '';
     if (matchedCrmCustomer && effectiveAddress.trim().length >= 5) {
       remoteForm.selectCustomer({
-        ...matchedCrmCustomer,
-        fullName: draftCust.fullName || matchedCrmCustomer.fullName,
-        deliveryAddress: effectiveAddress,
-        department: draftCust.department || matchedCrmCustomer.department || 'Guatemala',
+        ...matchedCrmCustomer, fullName: draftCust.fullName || matchedCrmCustomer.fullName,
+        deliveryAddress: effectiveAddress, department: draftCust.department || matchedCrmCustomer.department || 'Guatemala',
         municipality: draftCust.municipality || matchedCrmCustomer.municipality || 'Guatemala',
       });
     } else {
       remoteForm.clearSelectedCustomer();
       remoteForm.setCustomerData({
-        fullName: draftCust.fullName || matchedCrmCustomer?.fullName || '',
-        phone: draftCust.phone || matchedCrmCustomer?.phone || '',
-        email: matchedCrmCustomer?.email || '',
-        deliveryAddress: effectiveAddress,
+        fullName: draftCust.fullName || matchedCrmCustomer?.fullName || '', phone: draftCust.phone || matchedCrmCustomer?.phone || '',
+        email: matchedCrmCustomer?.email || '', deliveryAddress: effectiveAddress,
         department: draftCust.department || matchedCrmCustomer?.department || 'Guatemala',
         municipality: draftCust.municipality || matchedCrmCustomer?.municipality || 'Guatemala',
-        sourceChannel: matchedCrmCustomer?.sourceChannel || 'OTRO',
-        notes: draftCust.notes || matchedCrmCustomer?.notes || '',
+        sourceChannel: matchedCrmCustomer?.sourceChannel || 'OTRO', notes: draftCust.notes || matchedCrmCustomer?.notes || '',
       });
       remoteForm.setIsInlineCreation(true);
     }
 
     remoteForm.setLinkedWebOrder({
-      id: order.id,
-      orderNumber: order.orderNumber,
-      orderSource: order.orderSource,
-      customerName: order.customerName,
-      quotedTotal: Number(order.quotedTotal || 0),
+      id: order.id, orderNumber: order.orderNumber, orderSource: order.orderSource,
+      customerName: order.customerName, quotedTotal: Number(order.quotedTotal || 0),
     });
     setIsImportModalOpen(false);
   }, [authFetch, cart, remoteForm, setSaleMode]);
@@ -254,23 +261,17 @@ export function useWebOrderImport({
   }, [incomingWebOrder, importOrderToForm, onIncomingWebOrderConsumed]);
 
   const unlinkWebOrder = useCallback(() => {
-    remoteForm.setLinkedWebOrder(null);
-    cart.clearCart();
-    remoteForm.clearSelectedCustomer();
-    remoteForm.setIsInlineCreation(false);
-    remoteForm.setRemoteSaleNotes('');
-    remoteForm.setSubmitError(null);
+    remoteForm.setLinkedWebOrder(null); cart.clearCart(); remoteForm.clearSelectedCustomer();
+    remoteForm.setIsInlineCreation(false); remoteForm.setRemoteSaleNotes(''); remoteForm.setSubmitError(null);
   }, [cart, remoteForm]);
 
-  const filteredOrders = useMemo(
-    () => filterWebOrdersByQuery(pendingOrders, searchQuery),
-    [pendingOrders, searchQuery]
-  );
+  const filteredOrders = useMemo(() => filterWebOrdersByQuery(pendingOrders, searchQuery), [pendingOrders, searchQuery]);
+  const filteredArchived = useMemo(() => filterWebOrdersByQuery(archivedOrders, searchQuery), [archivedOrders, searchQuery]);
 
   return {
-    isImportModalOpen, setIsImportModalOpen, pendingOrders: filteredOrders, pendingCount,
-    searchQuery, setSearchQuery, isLoadingOrders, isSyncingWeb, modalFeedback,
-    fetchPendingOrders, handleSyncFromWeb, importOrderToForm, unlinkWebOrder,
+    isImportModalOpen, setIsImportModalOpen, pendingOrders: filteredOrders, archivedOrders: filteredArchived,
+    pendingCount, archivedCount, searchQuery, setSearchQuery, isLoadingOrders, isSyncingWeb, actingOrderId,
+    modalFeedback, fetchPendingOrders, handleSyncFromWeb, importOrderToForm, archiveWebOrder, reviveWebOrder, unlinkWebOrder,
   };
 }
 

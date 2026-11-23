@@ -1,10 +1,11 @@
 import React, { useEffect } from 'react';
 import {
-  Globe, RefreshCw, Search, X, Download, ShoppingBag,
+  Globe, RefreshCw, Search, X, Download, Archive, ShoppingBag,
   User, Phone, MapPin, ExternalLink, Clock, Loader2,
 } from 'lucide-react';
 import { useModalBackHandler } from '../../hooks/useSpaBackNavigation';
 import { formatWebOrderSourceLabel, formatWebMaterialLabel } from './hooks/useWebOrderImport';
+import ArchivedWebOrdersSection from './ArchivedWebOrdersSection';
 
 function formatGuatemalaStamp(dateVal) {
   if (!dateVal) return '';
@@ -24,14 +25,19 @@ export default function WebOrdersImportModal({
   isOpen,
   onClose,
   orders = [],
+  archivedOrders = [],
   pendingCount = 0,
+  archivedCount = 0,
   searchQuery = '',
   setSearchQuery,
   isLoading = false,
   isSyncing = false,
+  actingOrderId = null,
   feedback = null,
   onSync,
   onImportOrder,
+  onArchiveOrder,
+  onReviveOrder,
 }) {
   useModalBackHandler(isOpen, onClose);
 
@@ -61,7 +67,7 @@ export default function WebOrdersImportModal({
               <span>Pedidos Pendientes en Web ({pendingCount})</span>
             </h3>
             <p className="text-[11px] text-neutral-400">
-              Elige un pedido de decovintage.online y pulsa Cargar al Formulario
+              Elige un pedido de decovintage.online y pulsa Cargar al Formulario o Archivar
             </p>
           </div>
 
@@ -120,7 +126,7 @@ export default function WebOrdersImportModal({
               <span>Consultando bandeja de pedidos web...</span>
             </div>
           ) : orders.length === 0 ? (
-            <div className="py-12 px-4 rounded-2xl border border-dashed border-neutral-800 text-center space-y-2">
+            <div className="py-10 px-4 rounded-2xl border border-dashed border-neutral-800 text-center space-y-2">
               <Globe className="w-7 h-7 mx-auto text-neutral-600" />
               <p className="text-xs font-bold text-neutral-300">No hay pedidos web pendientes en este momento</p>
               <p className="text-[11px] text-neutral-500">
@@ -231,20 +237,40 @@ export default function WebOrdersImportModal({
                       </span>
                     </div>
 
-                    <button
-                      type="button"
-                      data-testid={`import-web-order-btn-${order.orderNumber}`}
-                      onClick={() => onImportOrder?.(order)}
-                      className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs flex items-center justify-center gap-2 text-center transition-colors cursor-pointer shadow-md shadow-emerald-500/20"
-                    >
-                      <Download className="w-4 h-4 shrink-0" />
-                      <span>Cargar al Formulario</span>
-                    </button>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        data-testid={`archive-web-order-btn-${order.orderNumber}`}
+                        disabled={actingOrderId === order.id}
+                        onClick={() => onArchiveOrder?.(order)}
+                        className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 text-center transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <Archive className="w-4 h-4 shrink-0" />
+                        <span>Archivar</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid={`import-web-order-btn-${order.orderNumber}`}
+                        onClick={() => onImportOrder?.(order)}
+                        className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs flex items-center justify-center gap-2 text-center transition-colors cursor-pointer shadow-md shadow-emerald-500/20"
+                      >
+                        <Download className="w-4 h-4 shrink-0" />
+                        <span>Cargar al Formulario</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
             })
           )}
+
+          <ArchivedWebOrdersSection
+            archivedOrders={archivedOrders}
+            archivedCount={archivedCount}
+            actingOrderId={actingOrderId}
+            onReviveOrder={onReviveOrder}
+          />
         </div>
       </div>
     </div>

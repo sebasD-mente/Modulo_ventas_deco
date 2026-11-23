@@ -261,11 +261,13 @@ export default function FastManualSaleForm({
 
           <WebOrdersImportModal
             isOpen={webImport.isImportModalOpen} onClose={() => webImport.setIsImportModalOpen(false)}
-            orders={webImport.pendingOrders} pendingCount={webImport.pendingCount}
+            orders={webImport.pendingOrders} archivedOrders={webImport.archivedOrders}
+            pendingCount={webImport.pendingCount} archivedCount={webImport.archivedCount}
             searchQuery={webImport.searchQuery} setSearchQuery={webImport.setSearchQuery}
             isLoading={webImport.isLoadingOrders} isSyncing={webImport.isSyncingWeb}
-            feedback={webImport.modalFeedback} onSync={webImport.handleSyncFromWeb}
-            onImportOrder={webImport.importOrderToForm}
+            actingOrderId={webImport.actingOrderId} feedback={webImport.modalFeedback}
+            onSync={webImport.handleSyncFromWeb} onImportOrder={webImport.importOrderToForm}
+            onArchiveOrder={webImport.archiveWebOrder} onReviveOrder={webImport.reviveWebOrder}
           />
 
           <CustomItemModal

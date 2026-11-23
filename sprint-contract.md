@@ -4,11 +4,11 @@ Este documento materializa la **Observabilidad de Proceso (Antes de Codificar)**
 
 ---
 
-## Estado Actual del Contrato (`WIP = 0` — `feat-026` Certificada; Lista para Ejecutar `feat-027`)
-- **Última tarea certificada:** `feat-026` (`done`, P0 — Reconciliación Autoritativa de Borrados y Estados con Web Deco Vintage).
-- **Backlog planificado listo para ejecutar (1 tarea a la vez bajo `WIP = 1`):**
-  1. **`feat-026` (`done`, P0):** Reconciliación Autoritativa de Borrados y Estados con Web Deco Vintage (`Sync Pull status=ALL` + Eventos Webhook `web_order.deleted` y `web_order.status_updated`).
-  2. **`feat-027` (`not-started`, P0, depende de `feat-026`):** Botón `'Archivar'` junto a `'Cargar al Formulario'`, Decremento Exacto de Contador en Título/Notificaciones y Panel Inferior `'Pedidos Archivados'` con `'Revivir pedido'`.
+## Estado Actual del Contrato (`WIP = 0` — `feat-026` y `feat-027` Certificadas)
+- **Última tarea certificada:** `feat-027` (`done`, P0 — Botón `'Archivar'` junto a `'Cargar al Formulario'`, Decremento Exacto de Contador en Título/Notificaciones y Panel Inferior `'Pedidos Archivados'` con `'Revivir pedido'`).
+- **Tareas completadas del bloque de Bandeja Web:**
+  - **`feat-026` (`done`, P0):** Reconciliación Autoritativa de Borrados y Estados con Web Deco Vintage (`Sync Pull status=ALL` + Eventos Webhook `web_order.deleted` y `web_order.status_updated`).
+  - **`feat-027` (`done`, P0):** Botón `'Archivar'` junto a `'Cargar al Formulario'`, Decremento Exacto de Contador en Título/Notificaciones y Panel Inferior `'Pedidos Archivados'` con `'Revivir pedido'`.
 
 ---
 

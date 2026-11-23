@@ -1,27 +1,32 @@
 # Session Handoff
 
 ## Current Objective
-- **Goal:** Completada y certificada **`feat-026`** (Reconciliación Autoritativa de Borrados y Estados con Web Deco Vintage: `Sync Pull status=ALL&limit=200` con purga `deleteMany` + eventos webhook `web_order.deleted` / `web_order.status_updated`), dejando el repositorio listo para ejecutar **`feat-027`** (botón `'Archivar'` a la par de `'Cargar al Formulario'`, decremento inmediato del contador en título y notificaciones tanto al cerrar venta como al archivar, y panel inferior `'Pedidos Archivados'` con `'Revivir pedido'`).
-- **Current status:** `clean-state` (`WIP = 0`; `feat-000..026` en `done`; `feat-027` en `not-started`; `Overall: 100/100`).
-- **Branch / commit:** `main` (`feat-026` certificada con `0 CRLF`).
+- **Goal:** Completada y certificada **`feat-027`** (Botón `'Archivar'` junto a `'Cargar al Formulario'`, decremento inmediato del contador en título y notificaciones tanto al cerrar venta como al archivar, y panel inferior `'Pedidos Archivados'` con `'Revivir pedido'`), cerrando en estado limpio todo el bloque `feat-026..027`.
+- **Current status:** `clean-state` (`WIP = 0`; `feat-000..027` en `done`; `Overall: 100/100`).
+- **Branch / commit:** `main` (`feat-027` certificada con `0 CRLF`).
 
 ## Completed This Session
-- [x] Extendido `server/validators/webOrderValidators.js` con soporte para `web_order.deleted`, `web_order.status_updated` y `syncWebOrdersSchema` con `status = 'ALL'` y `limit = 200`.
-- [x] Implementados en `server/services/sales/webOrderInboxService.js` el borrado físico por webhook (`web_order.deleted`, protegiendo registros `IMPORTADO`), la sincronización de estados (`web_order.status_updated`) y la reconciliación autoritativa `status=ALL` con purga `deleteMany` (`purgedCount`) y guardarraíl `oldestRemoteDate` en `syncWebOrdersFromWeb`.
-- [x] Actualizado `server/controllers/webOrderInboxController.js` para reportar `deleted` y `purgedCount` y creada la suite `tests/sales/web-orders-bidirectional-reconciliation.test.js` (`17/17 PASS` junto con `inbox-service` y `pipeline-hardening`).
+- [x] Creado `src/components/manual-sale/ArchivedWebOrdersSection.jsx` (`131L <= 150L`, `min-h-[44px]`, `0` clases `amber-*`/`orange-*`) con panel inferior plegable `'Pedidos Archivados (N)'` y botón `'Revivir pedido'`.
+- [x] Actualizado `src/components/manual-sale/hooks/useWebOrderImport.js` (`278L <= 280L`) con soporte para `pendingOrders`, `archivedOrders`, reconciliación silenciosa con throttle de 20s al abrir el modal, `archiveWebOrder` y `reviveWebOrder`.
+- [x] Integrado el botón `'Archivar'` a la par de `'Cargar al Formulario'` y el panel inferior `'Pedidos Archivados'` en `src/components/manual-sale/WebOrdersImportModal.jsx` (`278L <= 280L`), `src/components/WebOrdersInboxView.jsx` (`274L <= 280L`), `src/components/FastManualSaleForm.jsx` (`340L <= 350L`) y `src/App.jsx` (`395L <= 420L`).
+- [x] Creada la suite `tests/sales/web-orders-archive-and-revive-ui.test.js` y alineada `tests/sales/web-orders-import-ui.test.js` (`31/31 PASS` en suites de pedidos web; `265/265` unit tests PASS; `npm run harness:check` `HARNESS_PASS`).
 
 ## Blockers / Risks
-- Ninguno activo. Cuidar en `feat-027` los techos de líneas: `ArchivedWebOrdersSection.jsx <= 150L`, `WebOrdersImportModal.jsx <= 280L`, `WebOrdersInboxView.jsx <= 280L`, `useWebOrderImport.js <= 280L`, `FastManualSaleForm.jsx <= 350L`, `App.jsx <= 420L`.
+- Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`).
 
 ## Files Touched
-- `server/validators/webOrderValidators.js`
-- `server/services/sales/webOrderInboxService.js`
-- `server/controllers/webOrderInboxController.js`
-- `tests/sales/web-orders-bidirectional-reconciliation.test.js`
+- `src/components/manual-sale/ArchivedWebOrdersSection.jsx`
+- `src/components/manual-sale/hooks/useWebOrderImport.js`
+- `src/components/manual-sale/WebOrdersImportModal.jsx`
+- `src/components/WebOrdersInboxView.jsx`
+- `src/components/FastManualSaleForm.jsx`
+- `src/App.jsx`
+- `tests/sales/web-orders-archive-and-revive-ui.test.js`
+- `tests/sales/web-orders-import-ui.test.js`
 - `feature_list.json`
 - `sprint-contract.md`
 - `progress.md`
 - `session-handoff.md`
 
 ## Recommended Next Step
-- Pasar **`feat-027`** a `"in-progress"` (`WIP = 1`), implementar el botón `'Archivar'` junto a `'Cargar al Formulario'`, el decremento exacto del contador y el panel inferior `'Pedidos Archivados'` con `'Revivir pedido'`, y verificar con `bash ./init.sh`.
+- Repositorio en `clean-state` (`WIP = 0`; `feat-000..027` en `done`). Listo para recibir la siguiente solicitud del usuario o desplegar a producción.

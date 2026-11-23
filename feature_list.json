@@ -821,7 +821,7 @@
       "area": "remote-sales-web-orders-archive-revive-ui",
       "user_visible_behavior": "A la par de 'Cargar al Formulario' aparece el botón 'Archivar'; al archivar un pedido no efectuado (o al cerrar y certificar la venta de un pedido cargado), el contador del título y de las notificaciones disminuye al instante, y justo hasta abajo se dispone del panel 'Pedidos Archivados' con la opción 'Revivir pedido' para recuperar cualquier orden si el cliente vuelve más adelante.",
       "priority": "P0",
-      "status": "not-started",
+      "status": "done",
       "dependencies": [
         "feat-026"
       ],
@@ -832,7 +832,8 @@
         "src/components/WebOrdersInboxView.jsx",
         "src/components/FastManualSaleForm.jsx",
         "src/App.jsx",
-        "tests/sales/web-orders-archive-and-revive-ui.test.js"
+        "tests/sales/web-orders-archive-and-revive-ui.test.js",
+        "tests/sales/web-orders-import-ui.test.js"
       ],
       "verification": [
         "node --test tests/sales/web-orders-archive-and-revive-ui.test.js tests/sales/web-orders-import-ui.test.js tests/sales/web-orders-bidirectional-reconciliation.test.js",
@@ -842,8 +843,8 @@
         "node scripts/validate-harness.mjs --min-score 100",
         "npm run harness:check"
       ],
-      "evidence": null,
-      "notes": "Declarada en sesion-037 (planificación). Respetar estrictamente techos de líneas: ArchivedWebOrdersSection.jsx <= 150L, WebOrdersImportModal.jsx <= 280L, WebOrdersInboxView.jsx <= 280L, useWebOrderImport.js <= 280L, FastManualSaleForm.jsx <= 350L, App.jsx <= 420L."
+      "evidence": "node --test tests/sales/web-orders-archive-and-revive-ui.test.js tests/sales/web-orders-import-ui.test.js tests/sales/web-orders-bidirectional-reconciliation.test.js tests/sales/web-orders-pipeline-hardening.test.js tests/sales/web-orders-inbox-service.test.js -> Exit code 0 (31/31 PASS across 20 suites in 754.90ms: Archivar button placed right next to Cargar al Formulario in WebOrdersImportModal, immediate pendingCount decrement on sale closure IMPORTADO and on archive DESCARTADO + increment on revive PENDIENTE, collapsible bottom panel ArchivedWebOrdersSection 131L<=150L with Revivir pedido mounted at the bottom of WebOrdersImportModal 278L<=280L and WebOrdersInboxView 274L<=280L, useWebOrderImport 278L<=280L with 20s silent reconciliation sync, FastManualSaleForm 340L<=350L, App 395L<=420L, min-h-[44px] on all controls, 0 amber/orange classes, 0 CRLF); npm run harness:check -> status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 40.27s (check-architecture PASS, validate-harness 100/100, 205 secrets OK, 292 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1575 modules PASS); bash ./init.sh -> Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS); 0 CRLF.",
+      "notes": "Modo Diario Ágil bajo WIP = 1 completado en sesion-039. Techos estrictos verificados: ArchivedWebOrdersSection.jsx 131L <= 150L, WebOrdersImportModal.jsx 278L <= 280L, WebOrdersInboxView.jsx 274L <= 280L, useWebOrderImport.js 278L <= 280L, FastManualSaleForm.jsx 340L <= 350L, App.jsx 395L <= 420L, 0 CRLF."
     }
   ]
 }
