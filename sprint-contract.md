@@ -4,30 +4,58 @@ Este documento materializa la **Observabilidad de Proceso (Antes de Codificar)**
 
 ---
 
-## Estado Actual del Contrato (`WIP = 0` — `feat-030` Completada y Certificada)
+## Estado Actual del Contrato (`WIP = 0` — `feat-031` Declarada para Próxima Sesión Limpia)
 - **Última tarea certificada:** `feat-030` (`done`, P0 — Retiro Total de la Promoción Automática de 3 Pósters Medianos `3xQ165` en Nueva Venta de Mostrador).
 - **Tareas en ejecución (`WIP = 0`):**
-  - Ninguna pendiente (`feat-000..030` en `done`).
+  - Ninguna activa en este turno (`feat-000..030` en `done`).
+- **Siguiente tarea lista para ejecutar en sesión limpia (`not-started`):**
+  - **`feat-031`** (P0): Separación Exacta de Jornadas Históricas (Sábado 14 vs Domingo 15 en Cayalá) y Guardarraíl Anti-Fusión de Días por Cierres Matutinos o Sobrescritos.
 
 ---
 
-## Alcance Incluido (`Scope` — `feat-030`)
+## Especificación Ejecutable para la Próxima Sesión Limpia (`feat-031`)
 
-1. **Retiro del motor automático de combos en el carrito de mostrador (`src/components/manual-sale/hooks/useManualSaleCart.js`)**:
-   - Eliminar el bloque de cálculo automático de `mediumCount`, `comboSavings` (`Math.floor(mediumCount / 3) * 30`), `hasActiveCombo`, `comboTrios` y `effectiveDiscount`.
-   - Calcular `grandTotal` exclusivamente sobre el subtotal de productos menos el descuento manual explícito (`Math.max(0, subtotal - (Number(discount) || 0))`).
-   - En `confirmSale`, enviar en `salePayload.discount` estrictamente `Number(discount) || 0` (`0` por defecto), garantizando que al vender 3 pósters medianos (`3 × Q65.00`) el total cobrado sea `Q 195.00` con descuento `Q 0.00`.
-   - Retirar `effectiveDiscount`, `hasActiveCombo`, `comboSavings`, `comboTrios` y `mediumCount` del objeto retornado por `useManualSaleCart`.
-2. **Retiro del banner y props de promoción en la interfaz de mostrador (`src/components/manual-sale/PaymentSummaryBar.jsx` y `src/components/FastManualSaleForm.jsx`)**:
-   - En `PaymentSummaryBar.jsx`, eliminar las props `hasActiveCombo`, `comboSavings`, `comboTrios` y `mediumCount`, y retirar por completo el bloque JSX `{hasActiveCombo && (...)}` (`"🎉 Promo 3xQ165 aplicada..."`).
-   - En `FastManualSaleForm.jsx` (`<= 350` líneas), pasar `discount={cart.discount}` directamente a `<PaymentSummaryBar />` y retirar las props `hasActiveCombo`, `comboSavings`, `comboTrios` y `mediumCount`.
-3. **Actualización de la suite de pruebas (`tests/sales/phase6-combos-offline-accelerators.test.js`)**:
-   - Actualizar el bloque 1 de `tests/sales/phase6-combos-offline-accelerators.test.js` para certificar la política de precios 100% fijos sin descuentos promocionales automáticos al vender 3 o 6 pósters medianos (`3 × Q65 = Q195`, `6 × Q65 = Q390`, `discount = 0`) y verificar estáticamente que `useManualSaleCart.js`, `PaymentSummaryBar.jsx` y `FastManualSaleForm.jsx` no contengan ningún rastro de `3xQ165`, `Promo 3x`, `hasActiveCombo`, `comboSavings` ni `comboTrios`.
+### 1. Diagnóstico Forense de Causa Raíz (Verificado en Solo-Lectura)
+- **Qué ocurrió en Cayalá (Sábado 14 y Domingo 15 de noviembre)**:
+  1. Todas las ventas del sábado 14 de noviembre (`2026-11-14`) y del domingo 15 de noviembre (`2026-11-15`) existen intactas en la tabla `sales` con sus fechas y horas `createdAt` reales. **Ninguna venta se perdió ni se alteró en PostgreSQL.**
+  2. Sin embargo, el registro de `CashClosing` asociado al sábado `2026-11-14` quedó con un `closingDate` temprano (de la mañana del sábado, ya sea por cerrar la caja pendiente de la noche anterior al iniciar el sábado o porque antes de `feat-013` el `prisma.cashClosing.update` nocturno actualizaba los montos `grossTotal` / `totalSalesCount` pero **no** actualizaba `closingDate`).
+  3. En `src/components/events/modals/EventSalesModal.jsx` (líneas 80-93), la condición actual:
+     ```js
+     const isPostClosingRollover = Boolean(
+       dayClosing?.closingDate &&
+       (sale.standCollectedAt
+         ? new Date(sale.standCollectedAt).getTime() > new Date(dayClosing.closingDate).getTime()
+         : (sale.createdAt && new Date(sale.createdAt).getTime() > new Date(dayClosing.closingDate).getTime()))
+     );
+     const dateStr = isPostClosingRollover ? shiftGuatemalaDateStr(rawDateStr, 1) : rawDateStr;
+     ```
+     evaluó `sale.createdAt > dayClosing.closingDate` como `true` para **el 100% de las ventas del sábado 14 de noviembre**, desplazándolas todas con `shiftGuatemalaDateStr('2026-11-14', 1)` hacia el **`2026-11-15` (Domingo 15 de noviembre)**.
+  4. Como consecuencia, el mapa `groups` dejó al `2026-11-14` sin ventas (ocultando la tarjeta del sábado 14) y sumó las ventas del sábado 14 + domingo 15 en una sola tarjeta del domingo 15 (`Q 12,909.00`).
 
-## Exclusiones Explícitas (`Out of Scope`)
-- No eliminar los campos de descuento manual autorizado (`Monto de descuento` y `Motivo / Autorización`) en `PaymentSummaryBar.jsx` (requeridos por `surgery-060`).
-- No modificar `prisma/schema.prisma`, `.env`, ni flujos de eventos o producción ajenos a la tarea.
+### 2. Solución de Ingeniería Cero-Riesgo (`feat-031`)
+1. **Guardarraíl de Elegibilidad de Rollover en `src/components/events/modals/EventSalesModal.jsx` (`<= 380` líneas)**:
+   - Pre-agrupar o contabilizar primero las ventas por su fecha civil real en `America/Guatemala` (`rawDateStr = getGuatemalaDateStr(sale.standCollectedAt || sale.createdAt)`).
+   - Un cierre `dayClosing = closingByDate.get(rawDateStr)` **solo** puede activar `isPostClosingRollover` (`D -> D + 1`) si cumple simultáneamente:
+     - `dayClosing?.closingDate` existe y `dayClosing.closingType !== 'AUTOMATICO_MEDIANOCHE'`.
+     - **Existen ventas del día `D` previas o iguales al cierre (`preClosingCount > 0`)**: un cierre con `closingDate` anterior a la primera venta del día `D` (cierre matutino) jamás puede vaciar el día `D` enviándolo a `D + 1`.
+     - **Las ventas previas al cierre representan la jornada principal (`preClosingCount >= postClosingCount`)**: el rollover post-cierre es exclusivamente para ventas residuales de último minuto tras cerrar la jornada, nunca para desplazar la mayoría de las ventas de un día.
+     - **El cierre no incluye ya todas las ventas del día (`!(Number(dayClosing.totalSalesCount || 0) >= rawDaySales.length)`)**: si `dayClosing.totalSalesCount` ya contabilizó todas las ventas del día `D` (por el antiguo `cashClosing.update` que actualizaba `totalSalesCount` y `grossTotal` sin actualizar `closingDate`), ninguna venta de `D` es post-cierre.
+   - **Importante (Contrato de Test 5 en `daily-shift-closing-rollover.test.js`)**: conservar literalmente en `EventSalesModal.jsx` las expresiones `shiftGuatemalaDateStr(rawDateStr, 1)` y `new Date(sale.createdAt).getTime() > new Date(dayClosing.closingDate).getTime()`.
+2. **Paridad de Guardarraíl en Backend (`server/services/sales/saleKpiService.js <= 520L` y `server/services/sales/midnightClosingService.js`)**:
+   - En `resolveStandShiftWindow` (`saleKpiService.js`) y en `runMidnightClosingAudit` (`midnightClosingService.js`), verificar igualmente que un cierre de `D - 1` (o de `D`) solo arrastre ventas post-cierre hacia la jornada siguiente cuando dicho cierre sea un corte válido posterior a ventas reales de su jornada y no haya consolidado ya el 100% de las ventas del día.
+3. **Pruebas Unitarias y de Regresión (`tests/events/event-full-jornadas-and-accurate-totals.test.js` y `tests/sales/daily-shift-closing-rollover.test.js`)**:
+   - Añadir un caso de prueba que reproduzca exactamente el escenario de Cayalá (Sábado `2026-11-14` y Domingo `2026-11-15` cuya suma combinada es `Q 12,909.00`, con un `CashClosing` en `2026-11-14` con hora matutina `08:30 CST` o con `totalSalesCount` actualizado por el cierre nocturno pero `closingDate` matutino) y verifique que:
+     - Aparecen **2 jornadas independientes**: `2026-11-14` (Sábado 14 de noviembre) y `2026-11-15` (Domingo 15 de noviembre).
+     - Cada jornada muestra exactamente sus propias ventas y su propio total diario sin mezclarse.
+     - El traspaso legítimo `D -> D + 1` de una venta de último minuto posterior al cierre vespertino (`tests/sales/daily-shift-closing-rollover.test.js`) continúa pasando al 100%.
 
-## Criterios Verificables de Éxito
-- `node --test tests/sales/phase6-combos-offline-accelerators.test.js tests/ai/combos-engine.test.js tests/adversarial/surgery-060-ui-stand-header-discount-catalog.test.js tests/adversarial/surgery-064-ui-sales-edit-design-and-white-selectors.test.js` pasa al 100%.
-- `npm run test:unit`, `bash ./init.sh`, `bash scripts/check-architecture.sh`, `node scripts/validate-harness.mjs --min-score 100` y `npm run harness:check` en verde (`100/100`, `0 CRLF`).
+---
+
+## Guardarraíles Innegociables y Seguridad de Datos
+- **CERO RIESGO PARA DATOS DE VENTAS**: Prohibido borrar, truncar o alterar registros de `Sale`, `SaleItem` o `SalePayment`, y prohibido modificar `prisma/schema.prisma`.
+- Techos de líneas obligatorios:
+  - `src/components/events/modals/EventSalesModal.jsx <= 380` líneas.
+  - `src/components/events/daily/EventDayCard.jsx <= 180` líneas.
+  - `server/services/sales/saleKpiService.js <= 520` líneas.
+  - `server/controllers/saleController.js <= 160` líneas.
+- `0` clases `amber-*`/`orange-*` en `EventSalesModal.jsx` y `0 CRLF`.

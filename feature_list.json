@@ -930,6 +930,35 @@
       ],
       "evidence": "node --test tests/sales/phase6-combos-offline-accelerators.test.js tests/ai/combos-engine.test.js tests/adversarial/surgery-060-ui-stand-header-discount-catalog.test.js tests/adversarial/surgery-064-ui-sales-edit-design-and-white-selectors.test.js -> Exit code 0 (46/46 PASS across 20 suites: 3 medium posters = Q195 with discount Q0, 6 medium posters = Q390 with discount Q0, 0 occurrences of 3xQ165 / Promo 3x / comboSavings / hasActiveCombo / comboTrios in useManualSaleCart.js, PaymentSummaryBar.jsx and FastManualSaleForm.jsx, manual authorized discount & notes fields preserved); npm run harness:check -> status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 32.41s (check-architecture PASS, validate-harness 100/100, 205 secrets OK, 293 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1575 modules PASS); bash ./init.sh -> Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS); 0 CRLF.",
       "notes": "Modo Diario Ágil bajo WIP = 1 completado en sesion-043. Retirada por completo la promoción fija de 3 pósters medianos (3xQ165) manteniendo intactos los campos de descuento manual autorizado y notas en PaymentSummaryBar.jsx auditados por surgery-060 y surgery-064, 0 CRLF."
+    },
+    {
+      "id": "feat-031",
+      "name": "Separación Exacta de Jornadas Históricas (Sábado 14 vs Domingo 15 en Cayalá) y Guardarraíl Anti-Fusión de Días por Cierres Matutinos o Sobrescritos",
+      "description": "Impedir que un CashClosing con timestamp matutino o sobrescrito (anterior a las ventas del día o que ya contabilizó toda la jornada bajo el antiguo cashClosing.update) empuje las ventas de un día completo D (ej. Sábado 14 de noviembre en Cayalá) hacia D+1 (Domingo 15 de noviembre, fusionando ambos días en Q 12,909 y ocultando el sábado), con CERO modificación destructiva ni riesgo sobre registros de ventas en PostgreSQL: (1) En src/components/events/modals/EventSalesModal.jsx (<= 380 líneas): antes de aplicar isPostClosingRollover (shiftGuatemalaDateStr(rawDateStr, 1)), pre-agrupar las ventas por su fecha civil real en America/Guatemala (rawDateStr) y validar que el cierre dayClosing sea un corte elegible para rollover parcial (canDayClosingRolloverToNextDay): exigir que dayClosing.closingType !== 'AUTOMATICO_MEDIANOCHE', que exista al menos 1 venta en rawDateStr ocurrida antes o en dayClosing.closingDate (preClosingCount > 0, prohibiendo que un cierre matutino/pre-apertura vacíe el 100% del día D), que las ventas previas al cierre sean mayoría o al menos iguales a las posteriores (preClosingCount >= postClosingCount), y que si Number(dayClosing.totalSalesCount || 0) > 0 entonces rawDaySales.length > Number(dayClosing.totalSalesCount) (pues si totalSalesCount ya cubre todas las ventas del día por el antiguo cashClosing.update que no actualizaba closingDate, ninguna venta de D debe desplazarse a D+1), conservando intactas las subcadenas requeridas por daily-shift-closing-rollover.test.js; (2) En server/services/sales/saleKpiService.js (<= 520 líneas) y server/services/sales/midnightClosingService.js (<= 200 líneas): aplicar el mismo guardarraíl en resolveStandShiftWindow y runMidnightClosingAudit para que un cierre matutino/pre-ventas o ya consolidado en D-1 jamás arrastre toda la jornada de D-1 hacia los KPIs o arqueo de D; y (3) En tests/events/event-full-jornadas-and-accurate-totals.test.js y tests/sales/daily-shift-closing-rollover.test.js: agregar pruebas de regresión reproduciendo el caso exacto de Cayalá (Sábado 14 y Domingo 15 de noviembre con cierre matutino o sobrescrito en Sábado 14 cuya suma daba Q 12,909) verificando que Sábado 14 y Domingo 15 aparecen como 2 jornadas separadas con sus ventas y totales individuales exactos mientras el rollover legítimo de 1 venta de último minuto post-cierre sigue funcionando al 100%.",
+      "area": "events-historical-shift-separation-and-rollover-guard",
+      "user_visible_behavior": "Al abrir el historial de ventas del evento de Cayalá (o cualquier evento ferial), el Sábado 14 de noviembre y el Domingo 15 de noviembre aparecen siempre como dos jornadas independientes con sus ventas y totales reales de cada día (sin fusionarse en Q 12,909 en el domingo y sin desaparecer el sábado), sin alterar ni poner en riesgo ningún registro de venta en la base de datos.",
+      "priority": "P0",
+      "status": "not-started",
+      "dependencies": [
+        "feat-030"
+      ],
+      "required_files": [
+        "src/components/events/modals/EventSalesModal.jsx",
+        "server/services/sales/saleKpiService.js",
+        "server/services/sales/midnightClosingService.js",
+        "tests/events/event-full-jornadas-and-accurate-totals.test.js",
+        "tests/sales/daily-shift-closing-rollover.test.js"
+      ],
+      "verification": [
+        "node --test tests/events/event-full-jornadas-and-accurate-totals.test.js tests/sales/daily-shift-closing-rollover.test.js tests/events/events-clean-view-and-modal-radar.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js",
+        "npm run test:unit",
+        "bash ./init.sh",
+        "bash scripts/check-architecture.sh",
+        "node scripts/validate-harness.mjs --min-score 100",
+        "npm run harness:check"
+      ],
+      "evidence": "",
+      "notes": "SEGURIDAD DE DATOS INNEGOCIABLE: 0 borrados, 0 updates destructivos sobre Sale, SaleItem o SalePayment, y 0 cambios a prisma/schema.prisma. Mantener EventSalesModal.jsx <= 380L, saleKpiService.js <= 520L y conservar las subcadenas 'shiftGuatemalaDateStr(rawDateStr, 1)' y 'new Date(sale.createdAt).getTime() > new Date(dayClosing.closingDate).getTime()' en EventSalesModal.jsx (auditadas por daily-shift-closing-rollover.test.js test 5)."
     }
   ]
 }

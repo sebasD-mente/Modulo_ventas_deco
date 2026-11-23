@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-23 07:28
-**Session ID:** sesion-043 (Implementación y Certificación de `feat-030`: Retiro Total de la Promoción Automática de 3 Pósters Medianos `3xQ165` en Nueva Venta de Mostrador)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..030` en `done`)
+**Last Updated:** 2026-11-23 07:53
+**Session ID:** sesion-043 (Implementación y Certificación de `feat-030` + Diagnóstico en Solo-Lectura y Declaración de `feat-031`: Separación Exacta de Jornadas Sábado 14 vs Domingo 15 en Cayalá sin Riesgo para Datos de Ventas)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..030` en `done`; `feat-031` en `not-started`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -136,7 +136,7 @@
 - Ninguna tarea en ejecución (`WIP = 0`; `feat-000..030` en `done`).
 
 ### What's Next
-- Backlog actual (`feat-000..030`) completado al 100% (`WIP = 0`). Listo para la siguiente solicitud funcional o despliegue a producción.
+- **[ ] `feat-031` (`not-started`, P0)**: Separación Exacta de Jornadas Históricas (Sábado 14 vs Domingo 15 en Cayalá) y Guardarraíl Anti-Fusión de Días por Cierres Matutinos o Sobrescritos (`EventSalesModal.jsx`, `saleKpiService.js`, `midnightClosingService.js` y suites de regresión), garantizando cero modificación ni riesgo sobre los registros de ventas en PostgreSQL.
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).
