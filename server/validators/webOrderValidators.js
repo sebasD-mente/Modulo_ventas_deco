@@ -66,7 +66,45 @@ export const webOrderCoreSchema = z.object({
   items: z.array(webOrderItemInputSchema).min(1, 'El pedido web debe incluir al menos un diseño'),
 }).passthrough();
 
+export const webOrderDeletedEventSchema = z.object({
+  event: z.literal('web_order.deleted'),
+  tenantId: optionalTrimmedString(128),
+  id: optionalTrimmedString(128),
+  externalOrderId: optionalTrimmedString(128),
+  orderNumber: optionalTrimmedString(64),
+  order: z.object({
+    id: optionalTrimmedString(128),
+    externalOrderId: optionalTrimmedString(128),
+    orderNumber: optionalTrimmedString(64),
+  }).passthrough().optional().nullable(),
+}).passthrough().refine(
+  (data) => Boolean((data.orderNumber && data.orderNumber.trim()) || (data.order?.orderNumber && data.order.orderNumber.trim())),
+  { message: 'El código de pedido web (orderNumber) es obligatorio en web_order.deleted' }
+);
+
+export const webOrderStatusUpdatedEventSchema = z.object({
+  event: z.literal('web_order.status_updated'),
+  tenantId: optionalTrimmedString(128),
+  orderNumber: optionalTrimmedString(64),
+  status: optionalTrimmedString(40),
+  externalSaleNumber: optionalTrimmedString(64),
+  reason: optionalTrimmedString(300),
+  order: z.object({
+    orderNumber: optionalTrimmedString(64),
+    status: optionalTrimmedString(40),
+    externalSaleNumber: optionalTrimmedString(64),
+  }).passthrough().optional().nullable(),
+}).passthrough().refine(
+  (data) => Boolean(
+    ((data.orderNumber && data.orderNumber.trim()) || (data.order?.orderNumber && data.order.orderNumber.trim())) &&
+    ((data.status && data.status.trim()) || (data.order?.status && data.order.status.trim()))
+  ),
+  { message: 'orderNumber y status son obligatorios en web_order.status_updated' }
+);
+
 export const webOrderPayloadSchema = z.union([
+  webOrderDeletedEventSchema,
+  webOrderStatusUpdatedEventSchema,
   z.object({
     event: z.string().trim().optional().default('web_order.created'),
     tenantId: optionalTrimmedString(128),
@@ -87,8 +125,8 @@ export const listWebOrdersQuerySchema = z.object({
 });
 
 export const syncWebOrdersSchema = z.object({
-  status: z.enum(['PENDIENTE', 'IMPORTADO', 'TODOS', 'ALL']).optional().default('PENDIENTE'),
-  limit: z.coerce.number().int().min(1).max(200).optional().default(100),
+  status: z.enum(['PENDIENTE', 'IMPORTADO', 'DESCARTADO', 'CANCELADO', 'TODOS', 'ALL']).optional().default('ALL'),
+  limit: z.coerce.number().int().min(1).max(200).optional().default(200),
 });
 
 export const discardWebOrderSchema = z.object({

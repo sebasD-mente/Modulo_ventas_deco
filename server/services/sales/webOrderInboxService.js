@@ -9,6 +9,13 @@ export function normalizeWebOrderNumber(raw) {
   return String(raw).trim().replace(/^#+/, '').trim();
 }
 
+export function mapRemoteWebOrderStatus(rawStatus) {
+  const norm = String(rawStatus || 'PENDIENTE').trim().toUpperCase();
+  if (norm === 'IMPORTADO') return 'IMPORTADO';
+  if (norm === 'CANCELADO' || norm === 'DESCARTADO') return 'DESCARTADO';
+  return 'PENDIENTE';
+}
+
 export function normalizeWebMaterial(raw) {
   const val = String(raw || 'mdf').trim().toUpperCase();
   if (val === 'PVC' || val === 'PVC_5MM') return 'PVC_5MM';
@@ -269,8 +276,89 @@ export async function upsertWebOrderInboxRecord({ tenantId, payload, prismaClien
     throw err;
   }
 
-  const baseOrigin = getWebIntegrationCandidateUrls(envOverride)[0] || 'https://decovintage.online';
+  const eventType = String(payload?.event || '').trim().toLowerCase();
   const rawOrder = payload?.order && typeof payload.order === 'object' ? payload.order : payload;
+
+  if (eventType === 'web_order.deleted') {
+    const orderNumber = normalizeWebOrderNumber(payload?.orderNumber || rawOrder?.orderNumber);
+    if (!orderNumber) {
+      const err = new Error('El código orderNumber del pedido web es obligatorio en web_order.deleted.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const existing = await findExistingInboxOrder(prismaClient, targetTenantId, orderNumber);
+    if (!existing) {
+      return { record: null, action: 'NOT_FOUND', created: false, updated: false, deleted: false };
+    }
+    if (existing.status === 'IMPORTADO') {
+      return { record: existing, action: 'SKIPPED_IMPORTED', created: false, updated: false, deleted: false };
+    }
+    if (typeof prismaClient.webOrderInbox?.delete === 'function') {
+      await prismaClient.webOrderInbox.delete({ where: { id: existing.id } });
+    } else if (typeof prismaClient.webOrderInbox?.deleteMany === 'function') {
+      await prismaClient.webOrderInbox.deleteMany({ where: { id: existing.id, tenantId: targetTenantId } });
+    }
+    if (typeof prismaClient.auditLog?.create === 'function') {
+      await prismaClient.auditLog.create({
+        data: {
+          tenantId: targetTenantId,
+          userId: null,
+          action: 'PEDIDO_WEB_ELIMINADO_REMOTO',
+          entity: 'web_order_inbox',
+          entityId: existing.id,
+          details: { orderNumber: existing.orderNumber, previousStatus: existing.status, event: 'web_order.deleted' },
+        },
+      });
+    }
+    return { record: existing, action: 'DELETED', created: false, updated: false, deleted: true };
+  }
+
+  if (eventType === 'web_order.status_updated') {
+    const orderNumber = normalizeWebOrderNumber(payload?.orderNumber || rawOrder?.orderNumber);
+    const rawStatus = payload?.status || rawOrder?.status;
+    if (!orderNumber || !rawStatus) {
+      const err = new Error('orderNumber y status son obligatorios en web_order.status_updated.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const existing = await findExistingInboxOrder(prismaClient, targetTenantId, orderNumber);
+    if (!existing) {
+      return { record: null, action: 'NOT_FOUND', created: false, updated: false, deleted: false };
+    }
+    if (existing.status === 'IMPORTADO') {
+      return { record: existing, action: 'SKIPPED_TERMINAL', created: false, updated: false, deleted: false };
+    }
+    const nextStatus = mapRemoteWebOrderStatus(rawStatus);
+    const externalSaleNumber = payload?.externalSaleNumber || rawOrder?.externalSaleNumber || null;
+    const reason = payload?.reason || rawOrder?.reason || null;
+    const statusData =
+      nextStatus === 'DESCARTADO'
+        ? {
+            status: 'DESCARTADO',
+            discardedAt: existing.discardedAt || new Date(),
+            discardReason: reason ? String(reason).trim() : (existing.discardReason || 'Cancelado desde Web Deco Vintage'),
+          }
+        : nextStatus === 'IMPORTADO'
+          ? {
+              status: 'IMPORTADO',
+              importedAt: existing.importedAt || new Date(),
+              ...(externalSaleNumber ? { importedSaleNumber: String(externalSaleNumber).trim() } : {}),
+            }
+          : {
+              status: 'PENDIENTE',
+              discardedById: null,
+              discardedAt: null,
+              discardReason: null,
+            };
+
+    const updated = await prismaClient.webOrderInbox.update({
+      where: { id: existing.id },
+      data: statusData,
+    });
+    return { record: updated, action: 'STATUS_UPDATED', created: false, updated: true, deleted: false };
+  }
+
+  const baseOrigin = getWebIntegrationCandidateUrls(envOverride)[0] || 'https://decovintage.online';
   const candidateSkus = Array.from(new Set(
     (Array.isArray(rawOrder?.items) ? rawOrder.items : []).flatMap((it) => [
       it?.sku && String(it.sku).trim(),
@@ -292,12 +380,28 @@ export async function upsertWebOrderInboxRecord({ tenantId, payload, prismaClien
 
   const normalized = normalizeWebOrderPayload(payload, { baseOrigin, productMapBySku });
   const existing = await findExistingInboxOrder(prismaClient, targetTenantId, normalized.orderNumber);
+  const initialStatus = mapRemoteWebOrderStatus(rawOrder?.status);
 
   if (existing && (existing.status === 'IMPORTADO' || existing.status === 'DESCARTADO')) {
-    return { record: existing, action: 'SKIPPED_TERMINAL', created: false, updated: false };
+    return { record: existing, action: 'SKIPPED_TERMINAL', created: false, updated: false, deleted: false };
   }
 
   if (existing) {
+    const statusPatch =
+      initialStatus === 'DESCARTADO'
+        ? {
+            status: 'DESCARTADO',
+            discardedAt: existing.discardedAt || new Date(),
+            discardReason: existing.discardReason || 'Cancelado desde Web Deco Vintage',
+          }
+        : initialStatus === 'IMPORTADO'
+          ? {
+              status: 'IMPORTADO',
+              importedAt: existing.importedAt || new Date(),
+              ...(rawOrder?.externalSaleNumber ? { importedSaleNumber: String(rawOrder.externalSaleNumber).trim() } : {}),
+            }
+          : {};
+
     const updated = await prismaClient.webOrderInbox.update({
       where: { id: existing.id },
       data: {
@@ -313,15 +417,11 @@ export async function upsertWebOrderInboxRecord({ tenantId, payload, prismaClien
         items: normalized.items,
         rawPayload: normalized.rawPayload,
         webCreatedAt: normalized.webCreatedAt || existing.webCreatedAt,
+        ...statusPatch,
       },
     });
-    return { record: updated, action: 'UPDATED', created: false, updated: true };
+    return { record: updated, action: 'UPDATED', created: false, updated: true, deleted: false };
   }
-
-  const incomingStatus = String(rawOrder?.status || 'PENDIENTE').trim().toUpperCase();
-  const initialStatus = incomingStatus === 'IMPORTADO'
-    ? 'IMPORTADO'
-    : (incomingStatus === 'CANCELADO' || incomingStatus === 'DESCARTADO') ? 'DESCARTADO' : 'PENDIENTE';
 
   const created = await prismaClient.webOrderInbox.create({
     data: {
@@ -331,7 +431,7 @@ export async function upsertWebOrderInboxRecord({ tenantId, payload, prismaClien
       webCreatedAt: normalized.webCreatedAt || new Date(),
     },
   });
-  return { record: created, action: 'CREATED', created: true, updated: false };
+  return { record: created, action: 'CREATED', created: true, updated: false, deleted: false };
 }
 
 export const ingestWebOrderWebhook = upsertWebOrderInboxRecord;
@@ -414,14 +514,25 @@ export async function notifyWebOrderStatus({ orderNumber, status, externalSaleNu
   return { notified: false, reason: 'REMOTE_UNREACHABLE' };
 }
 
-export async function syncWebOrdersFromWeb({ tenantId, status = 'PENDIENTE', limit = 100, fetchImpl = fetch, prismaClient = prisma, envOverride = null } = {}) {
+export async function syncWebOrdersFromWeb({ tenantId, status = 'ALL', limit = 200, fetchImpl = fetch, prismaClient = prisma, envOverride = null } = {}) {
   const secret = resolveExpectedWebOrdersSecret(envOverride);
   if (!secret) {
-    return { success: false, synced: false, totalFetched: 0, createdCount: 0, updatedCount: 0, skippedCount: 0, warning: 'Secreto S2S (WEB_ORDERS_WEBHOOK_SECRET / CATALOG_WEBHOOK_SECRET) no configurado.' };
+    return {
+      success: false,
+      synced: false,
+      totalFetched: 0,
+      createdCount: 0,
+      updatedCount: 0,
+      skippedCount: 0,
+      purgedCount: 0,
+      warning: 'Secreto S2S (WEB_ORDERS_WEBHOOK_SECRET / CATALOG_WEBHOOK_SECRET) no configurado.',
+    };
   }
 
-  const safeLimit = Math.min(200, Math.max(1, Number(limit) || 100));
-  const queryStatus = ['PENDIENTE', 'IMPORTADO'].includes(String(status || '').toUpperCase()) ? String(status).toUpperCase() : 'PENDIENTE';
+  const targetTenantId = tenantId || (await resolveDefaultTenantId(null));
+  const safeLimit = Math.min(200, Math.max(1, Number(limit) || 200));
+  const normStatus = String(status || 'ALL').trim().toUpperCase();
+  const queryStatus = normStatus === 'IMPORTADO' ? 'IMPORTADO' : 'ALL';
   let remoteOrders = null;
   let sourceUrl = null;
   let lastWarning = null;
@@ -458,19 +569,74 @@ export async function syncWebOrdersFromWeb({ tenantId, status = 'PENDIENTE', lim
       createdCount: 0,
       updatedCount: 0,
       skippedCount: 0,
+      purgedCount: 0,
       warning: lastWarning || 'Bandeja remota de Web Deco Vintage no disponible temporalmente.',
     };
   }
+
+  const remoteOrderNumbers = Array.from(
+    new Set(
+      remoteOrders
+        .map((r) => normalizeWebOrderNumber(r?.orderNumber || r?.order?.orderNumber))
+        .filter(Boolean)
+    )
+  );
 
   let createdCount = 0;
   let updatedCount = 0;
   let skippedCount = 0;
   for (const rawOrder of [...remoteOrders].reverse()) {
     if (!rawOrder?.orderNumber) continue;
-    const res = await upsertWebOrderInboxRecord({ tenantId, payload: rawOrder, prismaClient, envOverride });
+    const res = await upsertWebOrderInboxRecord({ tenantId: targetTenantId, payload: rawOrder, prismaClient, envOverride });
     if (res.created) createdCount++;
     else if (res.updated) updatedCount++;
     else skippedCount++;
+  }
+
+  let purgedCount = 0;
+  if (targetTenantId && queryStatus === 'ALL') {
+    let oldestRemoteDate = null;
+    if (remoteOrders.length >= safeLimit) {
+      for (const r of remoteOrders) {
+        const rawDate = r?.createdAt || r?.webCreatedAt || r?.order?.createdAt;
+        if (!rawDate) continue;
+        const parsedDate = new Date(rawDate);
+        if (!Number.isNaN(parsedDate.getTime()) && (!oldestRemoteDate || parsedDate < oldestRemoteDate)) {
+          oldestRemoteDate = parsedDate;
+        }
+      }
+    }
+
+    const purgeWhere = {
+      tenantId: targetTenantId,
+      status: { not: 'IMPORTADO' },
+      ...(remoteOrderNumbers.length > 0 ? { orderNumber: { notIn: remoteOrderNumbers } } : {}),
+      ...(remoteOrders.length >= safeLimit && oldestRemoteDate ? { webCreatedAt: { gte: oldestRemoteDate } } : {}),
+    };
+
+    if (typeof prismaClient.webOrderInbox?.deleteMany === 'function') {
+      const delRes = await prismaClient.webOrderInbox.deleteMany({ where: purgeWhere });
+      purgedCount = Number(delRes?.count || 0);
+    } else if (
+      typeof prismaClient.webOrderInbox?.findMany === 'function' &&
+      typeof prismaClient.webOrderInbox?.delete === 'function'
+    ) {
+      const localRows = await prismaClient.webOrderInbox.findMany({ where: { tenantId: targetTenantId } });
+      for (const row of localRows) {
+        if (row.status === 'IMPORTADO') continue;
+        if (remoteOrderNumbers.includes(row.orderNumber)) continue;
+        if (
+          remoteOrders.length >= safeLimit &&
+          oldestRemoteDate &&
+          row.webCreatedAt &&
+          new Date(row.webCreatedAt) < oldestRemoteDate
+        ) {
+          continue;
+        }
+        await prismaClient.webOrderInbox.delete({ where: { id: row.id } });
+        purgedCount++;
+      }
+    }
   }
 
   return {
@@ -480,6 +646,7 @@ export async function syncWebOrdersFromWeb({ tenantId, status = 'PENDIENTE', lim
     createdCount,
     updatedCount,
     skippedCount,
+    purgedCount,
     sourceUrl,
   };
 }

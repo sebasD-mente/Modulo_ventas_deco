@@ -1,23 +1,27 @@
 # Session Handoff
 
 ## Current Objective
-- **Goal:** Planificadas y declaradas en el arnés (`sesion-037`) las tareas **`feat-026`** y **`feat-027`** para que la siguiente sesión ejecutora implemente: (1) reconciliación autoritativa de borrados/estados con `decovintage.online` (`status=ALL` + webhooks `web_order.deleted` / `web_order.status_updated`) de modo que pedidos borrados en la Web desaparezcan en `Modulo_Ventas`; y (2) botón `'Archivar'` a la par de `'Cargar al Formulario'`, decremento inmediato del contador en título y notificaciones tanto al cerrar venta como al archivar, y panel inferior `'Pedidos Archivados'` justo hasta abajo con opción `'Revivir pedido'`.
-- **Current status:** `clean-state` (`WIP = 0`; `feat-000..025` en `done`; `feat-026` y `feat-027` en `not-started`; `Overall: 100/100`).
-- **Branch / commit:** `main` (última app desplegada `b544394` + declaración limpia de tareas `feat-026..027` con `0 CRLF`).
+- **Goal:** Completada y certificada **`feat-026`** (Reconciliación Autoritativa de Borrados y Estados con Web Deco Vintage: `Sync Pull status=ALL&limit=200` con purga `deleteMany` + eventos webhook `web_order.deleted` / `web_order.status_updated`), dejando el repositorio listo para ejecutar **`feat-027`** (botón `'Archivar'` a la par de `'Cargar al Formulario'`, decremento inmediato del contador en título y notificaciones tanto al cerrar venta como al archivar, y panel inferior `'Pedidos Archivados'` con `'Revivir pedido'`).
+- **Current status:** `clean-state` (`WIP = 0`; `feat-000..026` en `done`; `feat-027` en `not-started`; `Overall: 100/100`).
+- **Branch / commit:** `main` (`feat-026` certificada con `0 CRLF`).
 
 ## Completed This Session
-- [x] Diagnosticada en solo lectura la causa exacta por la que borrar pedidos en `decovintage.online/admin` no los limpiaba en `Modulo_Ventas`: `syncWebOrdersFromWeb` solo hacía `upsert` aditivo (sin purgar registros ausentes en el snapshot `status=ALL` de la Web) y `deleteCustomOrder` en `Web Deco Vintage` no emitía webhook `web_order.deleted`.
-- [x] Declaradas en `feature_list.json` las tareas secuenciales `feat-026` (`not-started`, P0) y `feat-027` (`not-started`, P0, `dependencies: ["feat-026"]`), y documentado el contrato técnico en `sprint-contract.md`.
-- [x] Entregado el informe complementario para el agente del proyecto vecino en `C:\Users\sebas\Documents\nuve DRIVE\Comunicacion entre agentes\2026-11-20_INFORME_SINCRONIZACION_BORRADO_Y_ESTADOS_WEB_DECO_VINTAGE.md`.
+- [x] Extendido `server/validators/webOrderValidators.js` con soporte para `web_order.deleted`, `web_order.status_updated` y `syncWebOrdersSchema` con `status = 'ALL'` y `limit = 200`.
+- [x] Implementados en `server/services/sales/webOrderInboxService.js` el borrado físico por webhook (`web_order.deleted`, protegiendo registros `IMPORTADO`), la sincronización de estados (`web_order.status_updated`) y la reconciliación autoritativa `status=ALL` con purga `deleteMany` (`purgedCount`) y guardarraíl `oldestRemoteDate` en `syncWebOrdersFromWeb`.
+- [x] Actualizado `server/controllers/webOrderInboxController.js` para reportar `deleted` y `purgedCount` y creada la suite `tests/sales/web-orders-bidirectional-reconciliation.test.js` (`17/17 PASS` junto con `inbox-service` y `pipeline-hardening`).
 
 ## Blockers / Risks
 - Ninguno activo. Cuidar en `feat-027` los techos de líneas: `ArchivedWebOrdersSection.jsx <= 150L`, `WebOrdersImportModal.jsx <= 280L`, `WebOrdersInboxView.jsx <= 280L`, `useWebOrderImport.js <= 280L`, `FastManualSaleForm.jsx <= 350L`, `App.jsx <= 420L`.
 
 ## Files Touched
+- `server/validators/webOrderValidators.js`
+- `server/services/sales/webOrderInboxService.js`
+- `server/controllers/webOrderInboxController.js`
+- `tests/sales/web-orders-bidirectional-reconciliation.test.js`
 - `feature_list.json`
 - `sprint-contract.md`
 - `progress.md`
 - `session-handoff.md`
 
 ## Recommended Next Step
-- Iniciar la sesión ejecutora con `bash ./init.sh`, pasar **`feat-026`** a `"in-progress"` (`WIP = 1`), implementar y certificar, y luego ejecutar **`feat-027`** bajo `WIP = 1`.
+- Pasar **`feat-027`** a `"in-progress"` (`WIP = 1`), implementar el botón `'Archivar'` junto a `'Cargar al Formulario'`, el decremento exacto del contador y el panel inferior `'Pedidos Archivados'` con `'Revivir pedido'`, y verificar con `bash ./init.sh`.

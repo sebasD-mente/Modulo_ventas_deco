@@ -793,7 +793,7 @@
       "area": "remote-sales-web-orders-reconciliation",
       "user_visible_behavior": "Cuando el administrador borra pedidos de prueba o cotizaciones no efectuadas en decovintage.online, al sincronizar o abrir la bandeja en Módulo de Ventas esos pedidos desaparecen automáticamente y el contador baja a la cantidad real existente en la web, sin tocar ventas ya cerradas.",
       "priority": "P0",
-      "status": "not-started",
+      "status": "done",
       "dependencies": [
         "feat-025"
       ],
@@ -811,8 +811,8 @@
         "node scripts/validate-harness.mjs --min-score 100",
         "npm run harness:check"
       ],
-      "evidence": null,
-      "notes": "Declarada en sesion-037 (planificación). Ejecutar antes de feat-027 bajo WIP = 1."
+      "evidence": "node --test tests/sales/web-orders-bidirectional-reconciliation.test.js tests/sales/web-orders-inbox-service.test.js tests/sales/web-orders-pipeline-hardening.test.js -> Exit code 0 (17/17 PASS across 11 suites in 1113.69ms: webOrderPayloadSchema lifecycle events web_order.deleted & web_order.status_updated, physical deletion of PENDIENTE/DESCARTADO preserving IMPORTADO on webhook delete, CANCELADO->DESCARTADO & PENDIENTE->PENDIENTE status sync without reverting IMPORTADO, authoritative Sync Pull status=ALL&limit=200 purging 9/9 deleted orders via deleteMany when remote returns [] while preserving IMPORTADO, oldestRemoteDate pagination guard when remoteOrders.length===safeLimit, and purgedCount/deleted controller responses with 0 CRLF); npm run harness:check -> status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS (check-architecture PASS, validate-harness 100/100, 204 secrets OK, 291 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1574 modules PASS); bash ./init.sh -> Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS); 0 CRLF.",
+      "notes": "Modo Diario Ágil bajo WIP = 1 completado en sesion-038. Reconciliación autoritativa de borrados y estados (Sync Pull status=ALL + deleteMany y webhooks web_order.deleted / web_order.status_updated) certificada con protección estricta de órdenes IMPORTADO y 0 CRLF."
     },
     {
       "id": "feat-027",

@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-20 20:33
-**Session ID:** sesion-037 (Planificación y Declaración en Arnés `feat-026` y `feat-027`: Reconciliación Autoritativa de Borrados con Web Deco Vintage, Botón `'Archivar'`, Contador Exacto y Panel `'Pedidos Archivados'` con `'Revivir pedido'`)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..025` en `done`; `feat-026..027` declaradas en `not-started` para sesión ejecutora)
+**Last Updated:** 2026-11-22 22:26
+**Session ID:** sesion-038 (Implementación y Certificación `feat-026`: Reconciliación Autoritativa de Borrados y Estados con Web Deco Vintage)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..026` en `done`; `feat-027` en `not-started`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -109,14 +109,17 @@
   - Creado el módulo puro Capa 1 `src/utils/editSaleItemSizes.js` (`0` imports superiores) para hidratar `selectedSizeId` y `availableSizes` desde `product.sizes` (o tallas estándar oficiales), reemplazar limpiamente el sufijo final de talla sin afectar paréntesis en títulos, recalcular `unitPrice` y `subtotal`, y preservar edición de tallas tras `'Cambiar diseño'`.
   - Integrado `handleChangeSize` en `useEditSaleForm.js` (`< 120L`), cableado `onChangeSize` en `EditSaleModal.jsx` (`< 70L`) y renderizados botones táctiles de 1 toque (`min-h-[44px]`, estado activo blanco `bg-white text-black`, `0` clases `amber-*`/`orange-*`) en `EditSaleItemsTable.jsx` (`< 110L`).
   - Añadido `sizes: true` en la proyección de `product` en `saleKpiService.js` y `saleUpdateService.js`, y normalizada la comparación `normalizeDesignBase` en `updateSaleTransaction` para conservar `productId` y `customImageUrl` cuando solo cambia la talla del póster.
+- [x] **Reconciliación Autoritativa de Borrados y Estados con Web Deco Vintage `feat-026` (`17/17` `web-orders-bidirectional-reconciliation` + `inbox-service` + `pipeline-hardening` PASS, `265/265` unit tests PASS, `npm run harness:check` `HARNESS_PASS`, `bash ./init.sh` `100/100`)**:
+  - Extendido `server/validators/webOrderValidators.js` con `webOrderDeletedEventSchema` (`event: 'web_order.deleted'`) y `webOrderStatusUpdatedEventSchema` (`event: 'web_order.status_updated'`), y actualizado `syncWebOrdersSchema` con valores por defecto `status: 'ALL'` y `limit: 200`.
+  - Implementado en `server/services/sales/webOrderInboxService.js` el procesamiento de `web_order.deleted` (eliminación física de órdenes `PENDIENTE` / `DESCARTADO` con `AuditLog` `PEDIDO_WEB_ELIMINADO_REMOTO`, preservando intactas las órdenes `IMPORTADO`) y `web_order.status_updated` (`CANCELADO -> DESCARTADO`, `PENDIENTE -> PENDIENTE`, `IMPORTADO -> IMPORTADO` sin revertir jamás órdenes `IMPORTADO`).
+  - Actualizado `syncWebOrdersFromWeb` para consultar `GET ${baseUrl}/api/custom-orders/integration/inbox?status=ALL&limit=200`, sincronizar transiciones de estado remotas y ejecutar purga autoritativa con `deleteMany` sobre todo pedido local no `IMPORTADO` ausente en `decovintage.online` (con guardarraíl `webCreatedAt >= oldestRemoteDate` cuando `remoteOrders.length === safeLimit`), devolviendo `purgedCount` en `triggerWebOrdersSync` (`server/controllers/webOrderInboxController.js`) y creando la suite `tests/sales/web-orders-bidirectional-reconciliation.test.js`.
 
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..025` en `done`).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..026` en `done`).
 
 ### What's Next
-- **Ejecución secuencial en próxima sesión bajo `WIP = 1`:**
-  1. **`feat-026` (`not-started`, P0):** Reconciliación Autoritativa de Borrados y Estados con Web Deco Vintage (`Sync Pull status=ALL` + eventos webhook `web_order.deleted` / `web_order.status_updated`).
-  2. **`feat-027` (`not-started`, P0, depende de `feat-026`):** Botón `'Archivar'` junto a `'Cargar al Formulario'`, decremento inmediato de notificaciones al cerrar venta o archivar, y panel inferior `'Pedidos Archivados'` con `'Revivir pedido'`.
+- **Siguiente tarea secuencial lista para ejecutar bajo `WIP = 1`:**
+  - **`feat-027` (`not-started`, P0, depende de `feat-026`):** Botón `'Archivar'` junto a `'Cargar al Formulario'`, decremento inmediato de notificaciones al cerrar venta o archivar, y panel inferior `'Pedidos Archivados'` con `'Revivir pedido'`.
 - **Coordinación con proyecto vecino:** Informe entregado en `C:\Users\sebas\Documents\nuve DRIVE\Comunicacion entre agentes\2026-11-20_INFORME_SINCRONIZACION_BORRADO_Y_ESTADOS_WEB_DECO_VINTAGE.md` para emisión de webhook Push en `deleteCustomOrder` y `updateCustomOrderStatus`.
 
 ## Blockers / Risks
@@ -177,14 +180,16 @@
   - Resolution: En `feat-026` `syncWebOrdersFromWeb` consultará `status=ALL&limit=200` (ya soportado hoy por `decovintage.online`) purgando todo pedido local no `IMPORTADO` inexistente en la Web, además de recibir `web_order.deleted` / `web_order.status_updated` por webhook; y en `feat-027` se añadirá `'Archivar'` junto a `'Cargar al Formulario'`, reconciliación silenciosa al abrir el modal, decremento inmediato del contador al archivar o cerrar venta y `<ArchivedWebOrdersSection />` justo hasta abajo con `'Revivir pedido'`.
 
 ## Files Modified This Session
-- `feature_list.json` — Declaradas `feat-026` y `feat-027` en estado `not-started` con DAG secuencial (`feat-025 -> feat-026 -> feat-027`, `WIP = 0`, `0 CRLF`).
-- `sprint-contract.md`, `progress.md` y `session-handoff.md` — Contrato y acta de entrega listos para que la siguiente sesión ejecute `feat-026` y `feat-027` (`0 CRLF`).
-- `C:\Users\sebas\Documents\nuve DRIVE\Comunicacion entre agentes\2026-11-20_INFORME_SINCRONIZACION_BORRADO_Y_ESTADOS_WEB_DECO_VINTAGE.md` — Informe de coordinación para webhook Push S2S al eliminar o cambiar estado en `Web Deco Vintage Proyect`.
+- `server/validators/webOrderValidators.js` — Soporte para eventos `web_order.deleted` y `web_order.status_updated` y sincronización `status = 'ALL'` (`0 CRLF`).
+- `server/services/sales/webOrderInboxService.js` — Procesamiento de borrado/estado vía webhook S2S y reconciliación autoritativa `deleteMany` (`purgedCount`) en `syncWebOrdersFromWeb` (`0 CRLF`).
+- `server/controllers/webOrderInboxController.js` — Inclusión de `deleted` en webhook y `purgedCount` en mensaje de sincronización (`0 CRLF`).
+- `tests/sales/web-orders-bidirectional-reconciliation.test.js` — Suite de verificación de reconciliación bidireccional (`6/6 PASS`, `0 CRLF`).
+- `feature_list.json`, `sprint-contract.md`, `progress.md` y `session-handoff.md` — Cierre certificado de `feat-026` (`WIP = 0`, `0 CRLF`).
 
 ## Verification Evidence
-- [x] Despliegue previo certificado en producción (`feat-025`, `commit b544394`): `npm run deploy` -> `DEPLOY_SUCCESS` y `verify-production-live.js` `100% OK`.
-- [x] Verificación del Arnés tras declarar `feat-026` y `feat-027` (`sesion-037`): `bash ./init.sh` -> `Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS)`; `node scripts/validate-harness.mjs --min-score 100` -> `Overall: 100/100 (WIP = 0 <= 1)`.
+- [x] `node --test tests/sales/web-orders-bidirectional-reconciliation.test.js tests/sales/web-orders-inbox-service.test.js tests/sales/web-orders-pipeline-hardening.test.js` -> `Exit code 0 (17/17 PASS across 11 suites in 1113.69ms)`.
+- [x] `npm run harness:check` -> `status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS (check-architecture PASS, validate-harness 100/100, 204 secrets OK, 291 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1574 modules PASS)`.
+- [x] `bash ./init.sh` -> `Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS)`.
 
 ## Notes for Next Session
-1. Ejecutar primero **`feat-026`** cambiando su estado a `"in-progress"` (`WIP = 1`), verificar y cerrar en `"done"`.
-2. A continuación ejecutar **`feat-027`** bajo `WIP = 1`, respetando los techos estrictos (`ArchivedWebOrdersSection <= 150L`, `WebOrdersImportModal <= 280L`, `WebOrdersInboxView <= 280L`, `useWebOrderImport <= 280L`, `FastManualSaleForm <= 350L`, `App <= 420L`).
+1. Ejecutar **`feat-027`** cambiando su estado a `"in-progress"` (`WIP = 1`), respetando los techos estrictos (`ArchivedWebOrdersSection <= 150L`, `WebOrdersImportModal <= 280L`, `WebOrdersInboxView <= 280L`, `useWebOrderImport <= 280L`, `FastManualSaleForm <= 350L`, `App <= 420L`).

@@ -37,8 +37,9 @@ export async function handleWebOrderWebhook(req, res) {
     return res.status(200).json({
       success: true,
       action: result.action,
-      created: result.created,
-      updated: result.updated,
+      created: Boolean(result.created),
+      updated: Boolean(result.updated),
+      deleted: Boolean(result.deleted),
       data: result.record,
     });
   } catch (err) {
@@ -96,14 +97,15 @@ export async function triggerWebOrdersSync(req, res) {
     }
 
     const parsedBody = syncWebOrdersSchema.safeParse(req.body || {});
-    const { status, limit } = parsedBody.success ? parsedBody.data : { status: 'PENDIENTE', limit: 100 };
+    const { status, limit } = parsedBody.success ? parsedBody.data : { status: 'ALL', limit: 200 };
 
     const result = await syncWebOrdersFromWeb({ tenantId, status, limit });
+    const purgedCount = Number(result.purgedCount || 0);
     return res.status(200).json({
       success: result.success,
       synced: result.synced,
       message: result.synced
-        ? `Sincronización web completada: ${result.createdCount} nuevos, ${result.updatedCount} actualizados.`
+        ? `Sincronización web completada: ${result.createdCount} nuevos, ${result.updatedCount} actualizados, ${purgedCount} depurados.`
         : (result.warning || 'No fue posible sincronizar desde la Web en este momento.'),
       data: result,
     });
