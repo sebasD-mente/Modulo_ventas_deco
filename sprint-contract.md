@@ -4,44 +4,57 @@ Este documento materializa la **Observabilidad de Proceso (Antes de Codificar)**
 
 ---
 
-## Estado Actual del Contrato (`WIP = 0` — `feat-026` y `feat-027` Certificadas)
+## Estado Actual del Contrato (`WIP = 0` — Tareas `feat-028` y `feat-029` Declaradas para Próxima Sesión Limpia)
 - **Última tarea certificada:** `feat-027` (`done`, P0 — Botón `'Archivar'` junto a `'Cargar al Formulario'`, Decremento Exacto de Contador en Título/Notificaciones y Panel Inferior `'Pedidos Archivados'` con `'Revivir pedido'`).
-- **Tareas completadas del bloque de Bandeja Web:**
-  - **`feat-026` (`done`, P0):** Reconciliación Autoritativa de Borrados y Estados con Web Deco Vintage (`Sync Pull status=ALL` + Eventos Webhook `web_order.deleted` y `web_order.status_updated`).
-  - **`feat-027` (`done`, P0):** Botón `'Archivar'` junto a `'Cargar al Formulario'`, Decremento Exacto de Contador en Título/Notificaciones y Panel Inferior `'Pedidos Archivados'` con `'Revivir pedido'`.
+- **Tareas planificadas para la siguiente sesión ejecutora (`WIP = 1` secuencial):**
+  - **`feat-028` (`not-started`, P0):** Desbloqueo del Límite de 50 Transacciones en Eventos, Carga Completa de Todas las Jornadas y Resumen Contable Autoritativo de Recaudación.
+  - **`feat-029` (`not-started`, P0, `dependencies: ["feat-028"]`):** Rediseño del Encabezado del Evento (Nombre y Ubicación como Título sin `'Radar Financiero Ferial'`, `'20%'` ni Badge `'FASE 2...'`), Recaudación Inferior Exacta y Vista Completa por Jornada.
 
 ---
 
-## Especificación Ejecutable para la Próxima Sesión (`feat-026` -> `feat-027`)
+## Especificación Ejecutable para la Próxima Sesión (`feat-028` -> `feat-029`)
 
-### Tarea 1: `feat-026` — Reconciliación Autoritativa Backend con `decovintage.online`
+### Tarea 1: `feat-028` — Desbloqueo del Límite de 50 Transacciones, Carga de Todas las Jornadas y Resumen Autoritativo de Recaudación
 1. **Causa raíz diagnosticada:**
-   - `deleteCustomOrder(id)` en `Web Deco Vintage` borra de su PostgreSQL sin emitir webhook de borrado, y `syncWebOrdersFromWeb` en `Modulo_Ventas` solo hacía `upsert` aditivo sobre los pedidos devueltos por la Web (cuando la Web devolvía `[]` tras borrar los 9 pedidos, `Modulo_Ventas` iteraba 0 veces y conservaba los 9 registros huérfanos en `web_order_inbox`).
-2. **Solución de ingeniería en `Modulo_Ventas`:**
-   - En `server/services/sales/webOrderInboxService.js` (`syncWebOrdersFromWeb`), consultar `GET ${baseUrl}/api/custom-orders/integration/inbox?status=ALL&limit=200` (endpoint ya activo en `decovintage.online` que soporta `status=ALL`):
-     - Sincronizar estados remotos (`CANCELADO -> DESCARTADO`, `IMPORTADO -> IMPORTADO`, sin revertir nunca órdenes locales ya `IMPORTADO` o `DESCARTADO`).
-     - **Purga de borrados remotos (`purgedCount`)**: eliminar con `deleteMany` todo registro local del `tenantId` con `status !== 'IMPORTADO'` cuyo `orderNumber` ya no exista en el conjunto autoritativo devuelto por `decovintage.online` (si `remoteOrders.length === safeLimit`, acotar purga a `webCreatedAt >= oldestRemoteDate` para no afectar históricos paginados). Jamás borrar órdenes `IMPORTADO` vinculadas a una venta contable real.
-   - En `server/validators/webOrderValidators.js`, `webOrderInboxService.js` y `webOrderInboxController.js`: soportar también en `POST /api/webhooks/web-orders` los eventos `{ event: 'web_order.deleted', orderNumber }` y `{ event: 'web_order.status_updated', orderNumber, status }` en coordinación con el informe dejado al agente vecino.
-   - Crear `tests/sales/web-orders-bidirectional-reconciliation.test.js`.
+   - En `server/services/sales/saleKpiService.js` (`getEventSalesList`, línea 338), `limit` tenía un valor por defecto de `50` (`const parsedLimit = Math.min(500, Math.max(1, parseInt(limit, 10) || 50));`).
+   - En `src/components/events/hooks/useEventsManager.js` (`viewEventSales`, línea 59), se invocaba `authFetch('/api/sales/events/${event.id}')` sin parámetro `limit`, por lo que el backend truncaba la respuesta a las 50 transacciones más recientes (`take: 50`, `orderBy: { createdAt: 'desc' }`).
+   - Como consecuencia directa: si hoy había 46 ventas y ayer p. ej. 40 ventas (más días anteriores), el modal solo recibía las 46 ventas de hoy y 4 de ayer, omitiendo el resto del día de ayer y todas las jornadas previas. Al calcular `EventSalesModal.jsx` los totales del día de ayer (`groupedDays`) y la fila inferior de `Recaudación` (`overallPaymentTotals`) únicamente sobre las 50 filas visibles en memoria, mostraba totales falsos para el día de ayer y datos equivocados/limitados en la recaudación general de la tarjeta superior.
+   - Adicionalmente, en `getEventSalesList` cuando `!date && !month && isStand`, el filtro `where.OR = [{ eventId }, { pickupEventId: eventId }]` incluía pedidos remotos con `balanceDue > 0` aún no cobrados en el stand.
+2. **Solución de ingeniería (`saleKpiService.js <= 520L`, `saleController.js <= 160L`, `useEventsManager.js <= 230L`):**
+   - En `getEventSalesList` (`server/services/sales/saleKpiService.js`):
+     - Elevar el límite por defecto a `5000` y el tope máximo a `10000` (soportando también `limit === 'all'`), de modo que ninguna consulta de ventas de un evento o jornada quede truncada en 50 transacciones.
+     - En consulta histórica completa de stand (`!date && !month && isStand`), filtrar `where.OR` para incluir `{ eventId }` y, en retiros de redes (`pickupEventId: eventId`), únicamente aquellos ya liquidados en el stand (`balanceDue: { lte: 0 }, payments: { some: { reference: { contains: '[SALDO]' } } }`), asegurando que su aporte contable al stand sea exclusivamente `standCollectedAmount` y `standCollectedPayments` (los pagos `[SALDO]`).
+     - Calcular y retornar en `getEventSalesList` (y exponer en `getEventSalesList` de `server/controllers/saleController.js`) un bloque `summary: { totalTransactions, totalSold, paymentTotals: { EFECTIVO, TARJETA, TRANSFERENCIA, OTRO } }` agregado sobre el 100% de las ventas válidas del evento.
+   - En `viewEventSales` (`src/components/events/hooks/useEventsManager.js`):
+     - Consultar `/api/sales/events/${event.id}?limit=5000` (y si `pagination?.hasNext` es `true`, recorrer las páginas siguientes hasta completar el 100% de los registros) y almacenar `eventSalesSummary` (`salesJson.summary || null`).
+   - Crear `tests/events/event-full-jornadas-and-accurate-totals.test.js` verificando con >150 ventas multi-día que se devuelven todas las jornadas, todas las ventas de cada día y los totales exactos al centavo sin truncamiento en 50.
 
-### Tarea 2: `feat-027` — Archivado a la Par de Cargar, Contador Exacto y Panel Inferior `'Pedidos Archivados'` con `'Revivir pedido'`
-1. **Botón `'Archivar'` a la par de `'Cargar al Formulario'` (`WebOrdersImportModal.jsx <= 280L`)**:
-   - En cada tarjeta de pedido pendiente dentro de `WebOrdersImportModal.jsx`, ubicar el botón `'Archivar'` (`min-h-[44px]`, cero `amber-*`/`orange-*`) inmediatamente a la par de `'Cargar al Formulario'`.
-   - Alinear también `WebOrdersInboxView.jsx` (`<= 280L`) usando la terminología unificada (`'Archivar'`, `'Archivados'`, `'Revivir pedido'`).
-2. **Decremento inmediato del contador en título y notificaciones**:
-   - El contador (`Header` badge de notificaciones, badge de `'Bandeja Web'`, banner `'Pedidos de Tienda Web'`, botón `'Importar Pedido Web'` y título `'Pedidos Pendientes en Web (N)'`) cuenta exclusivamente órdenes en estado `PENDIENTE`.
-   - Disminuye al instante en ambos casos:
-     - **Al archivar** un pedido no efectuado (`archiveWebOrder` -> `PATCH /api/sales/web-orders/:id/discard`; si el pedido estaba vinculado en `linkedWebOrder`, se desvincula).
-     - **Al cargar al formulario y certificar la venta cerrada** (`'Registrar Venta'` -> `IMPORTADO`), refrescando `pendingCount` y `webOrdersRefreshKey` en `FastManualSaleForm.jsx` (`<= 350L`) y `App.jsx` (`<= 420L`).
-   - Al abrir el modal de importación (`useWebOrderImport.js <= 280L`), ejecutar reconciliación silenciosa con throttle (`20s`) hacia `/api/sales/web-orders/sync` para reflejar automáticamente cualquier borrado hecho en `decovintage.online`.
-3. **Panel inferior `'Pedidos Archivados'` con opción `'Revivir pedido'` (`ArchivedWebOrdersSection.jsx <= 150L`)**:
-   - Montar justo hasta abajo dentro del listado de `WebOrdersImportModal.jsx` (y al pie de la vista de pendientes en `WebOrdersInboxView.jsx`) el panel plegable `'Pedidos Archivados (N)'`.
-   - Cada pedido archivado incluye el botón `'Revivir pedido'` (`min-h-[44px]`, `PATCH /api/sales/web-orders/:id/restore`) que lo devuelve a `PENDIENTE` para cargarlo al formulario si el cliente reaparece tiempo después.
-   - Crear `tests/sales/web-orders-archive-and-revive-ui.test.js` y alinear etiquetas en `tests/sales/web-orders-import-ui.test.js` sin debilitar ninguna regla de techos, ergonomía ni `0 CRLF`.
+### Tarea 2: `feat-029` — Rediseño del Encabezado del Evento, Recaudación Exacta y Explorador Completo de Jornadas y Ventas
+1. **Rediseño del encabezado de la tarjeta superior (`src/components/events/modals/EventSalesModal.jsx <= 380L`)**:
+   - Conservar `data-testid="event-modal-financial-radar"` y el botón `data-testid="modal-manage-expenses-btn"`.
+   - **Retirar por completo**:
+     - El título `"Radar Financiero Ferial (Regla del 20%)"` y las menciones a `"20%"` / `"≤20%"` en títulos y etiquetas (`"Peso Arriendo"`, `"Progreso Meta de Arriendo:"`, `"Ritmo diario requerido:"`).
+     - El badge de fase (`"⚪ FASE 2: GASTOS CUBIERTOS • RUMBO AL ≤20%"`, `phaseConfig` / `FASE 1` / `FASE 2` / `FASE 3` / `SIN GASTOS REGISTRADOS`).
+   - **Nuevo encabezado y redistribución espacial**:
+     - Colocar como título principal de la tarjeta el **Nombre del Evento** (`{event.name}`) y su **Ubicación** (`{event.location}`), con el botón **`Gastos`** limpio a la derecha.
+     - Redistribuir y optimizar el espacio de las 4 tarjetas contables (`grid-cols-2 sm:grid-cols-4 gap-2.5`: `Venta Acumulada`, `Gastos Operativos`, `Balance Pre-Prod`, `Peso Arriendo`), la barra de progreso y la cinta de duración/ritmo diario.
+2. **Recaudación inferior exacta sin depender de celdas limitadas**:
+   - En la sección inferior de la tarjeta superior (`Recaudación: Efectivo Q ..., Tarjeta Q ..., Transferencia Q ...` y `Cortes de caja`), alimentar los totales desde `eventSalesSummary?.paymentTotals` (pasado como prop `salesSummary` desde `EventsManagementView.jsx`) o desde el cálculo completo sobre el 100% de las transacciones del evento (usando `sale.standCollectedPayments || sale.payments`), garantizando que jamás muestre sumas parciales truncadas.
+3. **Listado completo de todas las jornadas (días) y de todas las ventas al entrar a cada día (`EventSalesModal.jsx <= 380L` y `EventDayCard.jsx <= 180L`)**:
+   - Renderizar todas las jornadas del evento sin límite de extensión (`Movimientos por Jornada (N días)`), agrupando por fecha efectiva `America/Guatemala` (`sale.standCollectedAt || sale.createdAt` y preservando `shiftGuatemalaDateStr(rawDateStr, 1)` para ventas post-cierre `feat-013`).
+   - En cada jornada (`EventDayCard.jsx`), totalizar `totalSold` con `sale.standCollectedAmount ?? sale.totalAmount` y `paymentTotals` con `sale.standCollectedPayments || sale.payments` sobre todas las ventas reales de ese día, mostrando en el encabezado del día la fecha, estado de cierre, desglose por métodos de pago (`Efectivo`, `Tarjeta`, `Transferencia`), total del día y número de ventas, y al entrar/desplegar el día mostrar todas sus ventas completas.
+   - Corregir el toggle `onToggleExpand` cuando `expandedDate === null` para que el primer día también se pueda contraer/expandir con un solo clic.
+   - Alinear `tests/events/events-clean-view-and-modal-radar.test.js` y ampliar `tests/events/event-full-jornadas-and-accurate-totals.test.js`.
 
 ---
 
-## Exclusiones Explícitas (`Out-of-Scope`)
-- Cero lectura o modificación de `.env`.
-- Cero escritura en el repositorio vecino `C:\Users\sebas\Documents\Antigravity Files\Web Deco Vintage Proyect` (estrictamente solo lectura; la mejora complementaria de webhook Push al borrar queda documentada en `C:\Users\sebas\Documents\nuve DRIVE\Comunicacion entre agentes\`).
-- Cero conexión directa entre bases de datos PostgreSQL de ambos proyectos.
+## Guardarraíles Innegociables y Techos de Líneas
+- Techos auditados en `tests/adversarial/m4-closing-immutability-thumbnails.test.js`:
+  - `server/services/sales/saleKpiService.js <= 520` líneas.
+  - `server/controllers/saleController.js <= 160` líneas.
+  - `src/components/events/hooks/useEventsManager.js <= 230` líneas.
+  - `src/components/events/daily/EventDayCard.jsx <= 180` líneas.
+  - `src/components/events/modals/EventSalesModal.jsx <= 380` líneas (todos los hooks de React antes de `if (!event) return null;`).
+- `0` clases `amber-*`/`orange-*` en `EventSalesModal.jsx` y `EventsManagementView.jsx`.
+- Conservar `src/components/monitor/EventFinancialRadar.jsx` en disco (`surgery-053` test `1.2`).
+- Cero lectura o modificación de `.env`, cero cambios en `prisma/schema.prisma` y `0 CRLF`.

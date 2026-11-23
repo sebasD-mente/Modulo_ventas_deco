@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-22 22:40
-**Session ID:** sesion-039 (Implementación y Certificación `feat-027`: Botón `'Archivar'` junto a `'Cargar al Formulario'`, Decremento Exacto de Contador y Panel Inferior `'Pedidos Archivados'` con `'Revivir pedido'`)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..027` en `done`)
+**Last Updated:** 2026-11-22 23:45
+**Session ID:** sesion-040 (Planificación y Declaración en el Arnés de `feat-028` y `feat-029`: Desbloqueo de Límite de 50 Transacciones, Carga Completa de Todas las Jornadas/Ventas, Recaudación Exacta y Rediseño del Encabezado del Evento)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..027` en `done`; `feat-028` y `feat-029` en `not-started`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -119,10 +119,11 @@
   - Integrado el botón `'Archivar'` inmediatamente a la par de `'Cargar al Formulario'` y el panel inferior `ArchivedWebOrdersSection` tanto en `src/components/manual-sale/WebOrdersImportModal.jsx` (`278L <= 280L`) como en `src/components/WebOrdersInboxView.jsx` (`274L <= 280L`), cableado en `src/components/FastManualSaleForm.jsx` (`340L <= 350L`) y `src/App.jsx` (`395L <= 420L`), y creada la suite `tests/sales/web-orders-archive-and-revive-ui.test.js`.
 
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..027` en `done`).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..027` en `done`; `feat-028` y `feat-029` declaradas en `not-started` para la siguiente sesión limpia).
 
 ### What's Next
-- Backlog actual (`feat-000..027`) 100% completado y verificado. Listo para nuevas solicitudes del propietario o despliegue a producción.
+- [ ] **`feat-028` (`not-started`, P0)**: Desbloqueo del límite de 50 transacciones en eventos (`getEventSalesList` en `saleKpiService.js <= 520L`, `saleController.js <= 160L` y `viewEventSales` en `useEventsManager.js <= 230L`), carga completa de todas las jornadas/ventas y resumen contable autoritativo `summary` (`totalTransactions`, `totalSold`, `paymentTotals`) sin recortes.
+- [ ] **`feat-029` (`not-started`, P0, `dependencies: ["feat-028"]`)**: Rediseño del encabezado dentro del evento (`EventSalesModal.jsx <= 380L` y `EventDayCard.jsx <= 180L`) con Nombre y Ubicación del Evento como título principal (eliminando `'Radar Financiero Ferial'`, lo del `'20%'` y el badge `'FASE 2: GASTOS...'`), redistribución espacial, recaudación inferior 100% exacta y listado completo de todas las jornadas y todas las ventas al entrar a cada día.
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).
@@ -176,22 +177,25 @@
   - Context: En `Editar venta` se podía cambiar método de pago, cantidades, diseño, descuento y notas, pero no el tamaño del póster; además `EditSaleModal.jsx` (`< 70L`), `useEditSaleForm.js` (`< 120L`) y `EditSaleItemsTable.jsx` (`< 110L`) tienen techos modulares muy estrictos y `saleUpdateService.js` comparaba `description` completa para `designChanged` (lo que habría limpiado `productId` al cambiar solo la talla si no se reenviaba).
   - Alternatives considered: (a) Incrustar toda la lógica de tallas dentro de `useEditSaleForm.js` y `EditSaleItemsTable.jsx` superando los techos de `120` y `110` líneas (descartado para preservar la modularidad certificada); (b) Mostrar tallas fijas ignorando `product.sizes` de portadas cuadradas `30x30` (descartado para respetar las tallas legítimas de cada obra en catálogo).
   - Resolution: Se extrajo `src/utils/editSaleItemSizes.js` en Capa 1 (`utils`), se proyectó `sizes: true` en `product` en `saleKpiService.js` y `saleUpdateService.js`, se ajustó `normalizeDesignBase` en `updateSaleTransaction` para distinguir cambio de talla vs cambio de diseño y se montaron las píldoras táctiles `min-h-[44px]` con activo blanco dentro de `EditSaleItemsTable.jsx`.
-- **Reconciliación Autoritativa de Borrados + Flujo de Archivado y Reactivación de Pedidos Web (`feat-026` y `feat-027` — Planificado en `sesion-037`)**:
+- **Reconciliación Autoritativa de Borrados + Flujo de Archivado y Reactivación de Pedidos Web (`feat-026` y `feat-027` — Implementado en `sesion-038..039`)**:
   - Context: Al borrar pedidos/cotizaciones desde `decovintage.online/admin`, seguían mostrándose en `Modulo_Ventas` incluso al pulsar `'Actualizar'` porque `syncWebOrdersFromWeb` solo hacía `upsert` aditivo y `deleteCustomOrder` en la Web no emitía webhook; además en `WebOrdersImportModal.jsx` faltaba el botón `'Archivar'` a la par de `'Cargar al Formulario'` y un panel inferior `'Pedidos Archivados'` con `'Revivir pedido'`.
   - Alternatives considered: (a) Esperar únicamente el webhook Push desde la Web sin reconciliar en Pull (descartado porque si un pedido ya fue borrado antes o hubo corte de red, quedaría huérfano para siempre); (b) Borrar físicamente pedidos no efectuados en `Modulo_Ventas` cuando el vendedor los descarta (descartado porque el cliente puede volver semanas después pidiendo retomar su cotización, por lo que requiere `'Archivar'` + `'Revivir pedido'`).
-  - Resolution: En `feat-026` `syncWebOrdersFromWeb` consultará `status=ALL&limit=200` (ya soportado hoy por `decovintage.online`) purgando todo pedido local no `IMPORTADO` inexistente en la Web, además de recibir `web_order.deleted` / `web_order.status_updated` por webhook; y en `feat-027` se añadirá `'Archivar'` junto a `'Cargar al Formulario'`, reconciliación silenciosa al abrir el modal, decremento inmediato del contador al archivar o cerrar venta y `<ArchivedWebOrdersSection />` justo hasta abajo con `'Revivir pedido'`.
+  - Resolution: En `feat-026` `syncWebOrdersFromWeb` consulta `status=ALL&limit=200` purgando todo pedido local no `IMPORTADO` inexistente en la Web, además de recibir `web_order.deleted` / `web_order.status_updated` por webhook; y en `feat-027` se añadió `'Archivar'` junto a `'Cargar al Formulario'`, reconciliación silenciosa al abrir el modal, decremento inmediato del contador al archivar o cerrar venta y `<ArchivedWebOrdersSection />` justo hasta abajo con `'Revivir pedido'`.
+- **Desbloqueo del Límite de 50 Transacciones, Exactitud Contable por Jornada/Recaudación y Rediseño del Encabezado del Evento (`feat-028` y `feat-029` — Planificado en `sesion-040`)**:
+  - Context: Al abrir las ventas de un evento en `EventsManagementView` (`viewEventSales` -> `GET /api/sales/events/:eventId`), `getEventSalesList` en `server/services/sales/saleKpiService.js` aplicaba un límite por defecto de `50` transacciones (`take: 50`). Cuando el evento acumulaba p. ej. 46 ventas hoy y más ventas ayer/días previos, el backend devolvía solo las 46 de hoy y 4 de ayer, provocando que `EventSalesModal.jsx` mostrara datos falsos para el día de ayer (sumando solo esas 4 ventas en `EventDayCard`), ocultara las jornadas anteriores y mostrara sumas equivocadas en la fila inferior de `Recaudación` (`overallPaymentTotals`). Asimismo, el propietario solicitó retirar del encabezado de la tarjeta superior el título `"Radar Financiero Ferial (Regla del 20%)"`, las referencias al `"20%"` y el badge `"FASE 2: GASTOS..."`, colocando en su lugar el **Nombre y Ubicación del Evento** y redistribuyendo adecuadamente el espacio.
+  - Alternatives considered: (a) Aumentar únicamente un límite fijo pequeño en frontend sin devolver `summary` autoritativo ni drenar páginas (descartado porque cualquier evento extenso podría volver a truncar datos y falsear totales); (b) Hacer todo en una sola tarea monolítica mezclando contratos de agregación backend con rediseño visual de modales (descartado para preservar trazabilidad limpia bajo `WIP = 1`).
+  - Resolution: Se dividió el trabajo en 2 tareas secuenciales P0: **`feat-028`** (backend `saleKpiService.js <= 520L` + `saleController.js <= 160L` + hook `useEventsManager.js <= 230L`: elevar `limit` por defecto a `5000` / tope `10000` / `'all'`, aislar retiros en stand solo a cobros `[SALDO]` liquidados, exponer `summary` autoritativo con `totalTransactions`, `totalSold` y `paymentTotals`, y drenar todas las páginas en `viewEventSales`) y **`feat-029`** (UI `EventSalesModal.jsx <= 380L` + `EventDayCard.jsx <= 180L` + `EventsManagementView.jsx`: titular la tarjeta superior con Nombre y Ubicación del Evento sin `'Radar Financiero Ferial'`, `'20%'` ni badge `'FASE 2...'`, alimentar `Recaudación` inferior con el 100% real de transacciones/`summary.paymentTotals`, y listar todas las jornadas con sus totales, desgloses por método de pago y listado completo de ventas al entrar a cada día).
 
 ## Files Modified This Session
-- `server/validators/webOrderValidators.js` — Soporte para eventos `web_order.deleted` y `web_order.status_updated` y sincronización `status = 'ALL'` (`0 CRLF`).
-- `server/services/sales/webOrderInboxService.js` — Procesamiento de borrado/estado vía webhook S2S y reconciliación autoritativa `deleteMany` (`purgedCount`) en `syncWebOrdersFromWeb` (`0 CRLF`).
-- `server/controllers/webOrderInboxController.js` — Inclusión de `deleted` en webhook y `purgedCount` en mensaje de sincronización (`0 CRLF`).
-- `tests/sales/web-orders-bidirectional-reconciliation.test.js` — Suite de verificación de reconciliación bidireccional (`6/6 PASS`, `0 CRLF`).
-- `feature_list.json`, `sprint-contract.md`, `progress.md` y `session-handoff.md` — Cierre certificado de `feat-026` (`WIP = 0`, `0 CRLF`).
+- `feature_list.json` — Declaración de `feat-028` (`not-started`, P0) y `feat-029` (`not-started`, P0, `dependencies: ["feat-028"]`) (`0 CRLF`).
+- `sprint-contract.md` — Especificación técnica detallada, diagnóstico de causa raíz y guardarraíles de techos de líneas para `feat-028` y `feat-029` (`0 CRLF`).
+- `progress.md` y `session-handoff.md` — Registro de decisión arquitectónica y acta de entrega lista para ejecución en sesión limpia (`WIP = 0`, `0 CRLF`).
 
 ## Verification Evidence
-- [x] `node --test tests/sales/web-orders-bidirectional-reconciliation.test.js tests/sales/web-orders-inbox-service.test.js tests/sales/web-orders-pipeline-hardening.test.js` -> `Exit code 0 (17/17 PASS across 11 suites in 1113.69ms)`.
-- [x] `npm run harness:check` -> `status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS (check-architecture PASS, validate-harness 100/100, 204 secrets OK, 291 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1574 modules PASS)`.
-- [x] `bash ./init.sh` -> `Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS)`.
+- [x] `bash ./init.sh` -> `Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS, check-architecture 0 violations, audit-secrets 205 files OK, verify-gemini-models PASS, zero-trust 13/13 PASS, vite build 1575 modules PASS)`.
+- [x] `bash scripts/check-architecture.sh` -> `Exit code 0 (0 violations)`.
+- [x] `node scripts/validate-harness.mjs --min-score 100` -> `Overall: 100/100 (25/25 PASS, WIP = 0 <= 1, sequential DAG valid)`.
 
 ## Notes for Next Session
-1. Ejecutar **`feat-027`** cambiando su estado a `"in-progress"` (`WIP = 1`), respetando los techos estrictos (`ArchivedWebOrdersSection <= 150L`, `WebOrdersImportModal <= 280L`, `WebOrdersInboxView <= 280L`, `useWebOrderImport <= 280L`, `FastManualSaleForm <= 350L`, `App <= 420L`).
+1. Iniciar **`feat-028`** cambiando su estado a `"in-progress"` (`WIP = 1`), respetando los techos estrictos (`saleKpiService.js <= 520L`, `saleController.js <= 160L`, `useEventsManager.js <= 230L`).
+2. Una vez certificada `feat-028` en `"done"`, iniciar **`feat-029`** (`WIP = 1`), respetando los techos estrictos (`EventSalesModal.jsx <= 380L`, `EventDayCard.jsx <= 180L`, `0` clases `amber-*`/`orange-*` en `EventSalesModal.jsx` y `EventsManagementView.jsx`).

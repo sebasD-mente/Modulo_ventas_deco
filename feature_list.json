@@ -845,6 +845,61 @@
       ],
       "evidence": "node --test tests/sales/web-orders-archive-and-revive-ui.test.js tests/sales/web-orders-import-ui.test.js tests/sales/web-orders-bidirectional-reconciliation.test.js tests/sales/web-orders-pipeline-hardening.test.js tests/sales/web-orders-inbox-service.test.js -> Exit code 0 (31/31 PASS across 20 suites in 754.90ms: Archivar button placed right next to Cargar al Formulario in WebOrdersImportModal, immediate pendingCount decrement on sale closure IMPORTADO and on archive DESCARTADO + increment on revive PENDIENTE, collapsible bottom panel ArchivedWebOrdersSection 131L<=150L with Revivir pedido mounted at the bottom of WebOrdersImportModal 278L<=280L and WebOrdersInboxView 274L<=280L, useWebOrderImport 278L<=280L with 20s silent reconciliation sync, FastManualSaleForm 340L<=350L, App 395L<=420L, min-h-[44px] on all controls, 0 amber/orange classes, 0 CRLF); npm run harness:check -> status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 40.27s (check-architecture PASS, validate-harness 100/100, 205 secrets OK, 292 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1575 modules PASS); bash ./init.sh -> Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS); 0 CRLF.",
       "notes": "Modo Diario Ágil bajo WIP = 1 completado en sesion-039. Techos estrictos verificados: ArchivedWebOrdersSection.jsx 131L <= 150L, WebOrdersImportModal.jsx 278L <= 280L, WebOrdersInboxView.jsx 274L <= 280L, useWebOrderImport.js 278L <= 280L, FastManualSaleForm.jsx 340L <= 350L, App.jsx 395L <= 420L, 0 CRLF."
+    },
+    {
+      "id": "feat-028",
+      "name": "Desbloqueo del Límite de 50 Transacciones en Eventos, Carga Completa de Todas las Jornadas y Resumen Contable Autoritativo de Recaudación",
+      "description": "Eliminar de raíz el truncamiento a 50 transacciones al consultar las ventas de un evento que provocaba que solo se vieran las ventas de hoy y unas pocas de ayer (ocultando jornadas anteriores y falseando los totales del día de ayer y de la recaudación general): (1) En server/services/sales/saleKpiService.js (<= 520 líneas): elevar en getEventSalesList el límite por defecto de 50 a 5000 (con techo de hasta 10000 o sin recorte cuando limit='all') para que nunca trunque ferias multi-día en 50 celdas; en la consulta histórica completa de un stand ferial (!date && !month && isStand), incluir las ventas propias del stand ({ eventId }) y restringir las órdenes foráneas con pickupEventId === eventId exclusivamente a retiros ya liquidados/cobrados en ese stand (balanceDue <= 0 con pagos '[SALDO]'), enriqueciendo siempre standCollectedAmount, standCollectedAt y standCollectedPayments para no mezclar anticipos de redes ni órdenes pendientes aún no cobradas en mostrador; y calcular/retornar un objeto summary autoritativo ({ totalTransactions, totalSold, paymentTotals: { EFECTIVO, TARJETA, TRANSFERENCIA, OTRO } }) sobre el 100% de las transacciones válidas del evento (expuesto también en server/controllers/saleController.js <= 160 líneas); (2) En src/components/events/hooks/useEventsManager.js (<= 230 líneas): actualizar viewEventSales(event) para consultar /api/sales/events/${event.id}?limit=5000 (drenando páginas adicionales si pagination.hasNext llegara a ser true) y almacenar eventSalesSummary (salesJson.summary || null), garantizando que EventSalesModal reciba el 100% de las ventas y jornadas del evento; y (3) Crear la suite tests/events/event-full-jornadas-and-accurate-totals.test.js verificando que un evento con >150 ventas repartidas en múltiples días devuelve todas sus jornadas, todas sus ventas y totales exactos por jornada y por método de pago sin límite de 50.",
+      "area": "events-full-jornadas-and-authoritative-recaudacion-backend",
+      "user_visible_behavior": "Al abrir cualquier evento (activo o archivado), el sistema carga el 100% de sus transacciones y de sus jornadas sin el corte artificial de 50 ventas, asegurando que ningún día pasado quede incompleto o con totales falsos y que la recaudación por métodos de pago refleje siempre la totalidad real del evento.",
+      "priority": "P0",
+      "status": "not-started",
+      "dependencies": [
+        "feat-027"
+      ],
+      "required_files": [
+        "server/services/sales/saleKpiService.js",
+        "server/controllers/saleController.js",
+        "src/components/events/hooks/useEventsManager.js",
+        "tests/events/event-full-jornadas-and-accurate-totals.test.js"
+      ],
+      "verification": [
+        "node --test tests/events/event-full-jornadas-and-accurate-totals.test.js tests/sales/daily-shift-closing-rollover.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js",
+        "npm run test:unit",
+        "bash ./init.sh",
+        "bash scripts/check-architecture.sh",
+        "node scripts/validate-harness.mjs --min-score 100",
+        "npm run harness:check"
+      ],
+      "notes": "Ejecutar bajo Modo Diario Ágil (WIP = 1). Guardarraíles estrictos de líneas (m4-closing-immutability-thumbnails.test.js): saleKpiService.js <= 520L, saleController.js <= 160L, useEventsManager.js <= 230L. Cero lectura de .env, cero cambios en prisma/schema.prisma y 0 CRLF."
+    },
+    {
+      "id": "feat-029",
+      "name": "Rediseño del Encabezado del Evento (Nombre y Ubicación como Título sin 'Radar Financiero Ferial', '20%' ni Badge 'FASE 2...'), Recaudación Inferior Exacta y Vista Completa por Jornada",
+      "description": "Rediseñar la tarjeta de encabezado y el explorador de jornadas dentro del modal del evento (src/components/events/modals/EventSalesModal.jsx <= 380 líneas, src/components/events/daily/EventDayCard.jsx <= 180 líneas y src/components/EventsManagementView.jsx): (1) Encabezado limpio centrado en Nombre y Ubicación del Evento: en la tarjeta superior de EventSalesModal.jsx (conservando data-testid='event-modal-financial-radar' y data-testid='modal-manage-expenses-btn'), eliminar por completo el título 'Radar Financiero Ferial (Regla del 20%)', las referencias al '20%' / '≤20%' y el badge de fase ('FASE 1...', 'FASE 2: GASTOS CUBIERTOS • RUMBO AL ≤20%', 'FASE 3...', 'SIN GASTOS REGISTRADOS'); colocar como título principal el Nombre del Evento y su Ubicación, dejando a la derecha únicamente el botón 'Gastos' y redistribuyendo armónicamente el espacio entre las 4 métricas contables (Venta Acumulada, Gastos Operativos, Balance Pre-Prod, Peso Arriendo), la barra de progreso y la cinta de duración/ritmo diario; (2) Recaudación inferior 100% exacta: en la parte inferior de esa tarjeta ('Recaudación: Efectivo / Tarjeta / Transferencia' y 'Cortes de caja'), calcular los montos usando el summary autoritativo del backend (eventSalesSummary.paymentTotals) y/o la totalidad sin recortes de las transacciones del evento (respetando standCollectedPayments para cobros '[SALDO]' en stand), garantizando que jamás sume datos parciales limitados por celdas visibles; (3) Lista completa de jornadas y detalle completo al entrar a cada día: listar todas las jornadas (días) del evento sin importar cuán extensa sea la feria, corregir el toggle de expansión para poder abrir/cerrar cualquier jornada con clic, y asegurar que cada jornada (EventDayCard.jsx) muestre en su encabezado sus datos generales exactos (fecha, estado de cierre, desglose por métodos de pago Efectivo/Tarjeta/Transferencia, total vendido del día y conteo real de ventas) y al entrar/desplegar el día muestre el listado completo de todas sus ventas (respetando standCollectedAmount y standCollectedAt); y (4) Actualizar tests/events/events-clean-view-and-modal-radar.test.js y tests/events/event-full-jornadas-and-accurate-totals.test.js al nuevo contrato visual.",
+      "area": "events-modal-header-redesign-and-daily-sales-view",
+      "user_visible_behavior": "Dentro de un evento, la tarjeta superior muestra como título el nombre y ubicación del evento (sin el título 'Radar Financiero Ferial', sin lo del '20%' y sin el badge 'FASE 2: GASTOS...'), con espacio bien distribuido y datos de recaudación exactos en su parte inferior; debajo aparece la lista completa de todos los días (jornadas) con sus totales y desgloses por método de pago reales en el encabezado y todas las ventas del día al entrar en cada jornada.",
+      "priority": "P0",
+      "status": "not-started",
+      "dependencies": [
+        "feat-028"
+      ],
+      "required_files": [
+        "src/components/events/modals/EventSalesModal.jsx",
+        "src/components/events/daily/EventDayCard.jsx",
+        "src/components/EventsManagementView.jsx",
+        "tests/events/events-clean-view-and-modal-radar.test.js",
+        "tests/events/event-full-jornadas-and-accurate-totals.test.js"
+      ],
+      "verification": [
+        "node --test tests/events/event-full-jornadas-and-accurate-totals.test.js tests/events/events-clean-view-and-modal-radar.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js tests/adversarial/surgery-053-multi-event-radar-contracts.test.js tests/adversarial/surgery-058-accounting-transparency-and-breakdown.test.js tests/adversarial/surgery-065-events-compact-cards-and-back-navigation.test.js",
+        "npm run test:unit",
+        "bash ./init.sh",
+        "bash scripts/check-architecture.sh",
+        "node scripts/validate-harness.mjs --min-score 100",
+        "npm run harness:check"
+      ],
+      "notes": "Ejecutar bajo Modo Diario Ágil (WIP = 1). Guardarraíles estrictos: EventSalesModal.jsx <= 380L (y todos los hooks antes de if (!event) return null;), EventDayCard.jsx <= 180L, 0 clases amber-*/orange-* en EventSalesModal.jsx y EventsManagementView.jsx, preservar shiftGuatemalaDateStr(rawDateStr, 1) para ventas rollover post-cierre (feat-013) y conservar src/components/monitor/EventFinancialRadar.jsx en disco (surgery-053)."
     }
   ]
 }

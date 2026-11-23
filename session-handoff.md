@@ -1,32 +1,23 @@
 # Session Handoff
 
 ## Current Objective
-- **Goal:** Completada y certificada **`feat-027`** (Botón `'Archivar'` junto a `'Cargar al Formulario'`, decremento inmediato del contador en título y notificaciones tanto al cerrar venta como al archivar, y panel inferior `'Pedidos Archivados'` con `'Revivir pedido'`), cerrando en estado limpio todo el bloque `feat-026..027`.
-- **Current status:** `clean-state` (`WIP = 0`; `feat-000..027` en `done`; `Overall: 100/100`).
-- **Branch / commit:** `main` (`feat-027` certificada con `0 CRLF`).
+- **Goal:** Planificadas y declaradas en el arnés (`sesion-040`) las tareas **`feat-028`** y **`feat-029`** para que un agente en una sesión limpia ejecute los ajustes en la sección de Eventos: (1) eliminar el límite de 50 transacciones al consultar las ventas de un evento (`getEventSalesList` y `viewEventSales`), cargar el 100% de las jornadas (días) y ventas sin truncamiento, y calcular un `summary` contable autoritativo (`totalTransactions`, `totalSold`, `paymentTotals`) para que jamás se muestren totales falsos en días pasados ni en la recaudación inferior; y (2) rediseñar el encabezado de la tarjeta dentro del evento (`EventSalesModal.jsx`) colocando el **Nombre y Ubicación del Evento** como título (eliminando `'Radar Financiero Ferial'`, lo del `'20%'` y el badge `'FASE 2: GASTOS...'`), redistribuyendo adecuadamente el espacio, mostrando la recaudación inferior exacta y listando todas las jornadas con su encabezado de datos generales (desglose por métodos de pago, total, etc.) y todas las ventas al entrar a cada día.
+- **Current status:** `clean-state` (`WIP = 0`; `feat-000..027` en `done`; `feat-028` y `feat-029` en `not-started`; `Overall: 100/100`).
+- **Branch / commit:** `main` (`feat-028` y `feat-029` declaradas en estado limpio con `0 CRLF`).
 
 ## Completed This Session
-- [x] Creado `src/components/manual-sale/ArchivedWebOrdersSection.jsx` (`131L <= 150L`, `min-h-[44px]`, `0` clases `amber-*`/`orange-*`) con panel inferior plegable `'Pedidos Archivados (N)'` y botón `'Revivir pedido'`.
-- [x] Actualizado `src/components/manual-sale/hooks/useWebOrderImport.js` (`278L <= 280L`) con soporte para `pendingOrders`, `archivedOrders`, reconciliación silenciosa con throttle de 20s al abrir el modal, `archiveWebOrder` y `reviveWebOrder`.
-- [x] Integrado el botón `'Archivar'` a la par de `'Cargar al Formulario'` y el panel inferior `'Pedidos Archivados'` en `src/components/manual-sale/WebOrdersImportModal.jsx` (`278L <= 280L`), `src/components/WebOrdersInboxView.jsx` (`274L <= 280L`), `src/components/FastManualSaleForm.jsx` (`340L <= 350L`) y `src/App.jsx` (`395L <= 420L`).
-- [x] Creada la suite `tests/sales/web-orders-archive-and-revive-ui.test.js` y alineada `tests/sales/web-orders-import-ui.test.js` (`31/31 PASS` en suites de pedidos web; `265/265` unit tests PASS; `npm run harness:check` `HARNESS_PASS`).
+- [x] Diagnosticada en solo lectura la causa raíz por la que al entrar a las ventas de un evento solo se mostraban las ventas de hoy y 4 de ayer con totales falsos tanto en la tarjeta del día de ayer como en la fila inferior de `Recaudación`: `getEventSalesList` (`server/services/sales/saleKpiService.js`) tenía `limit = 50` por defecto y `viewEventSales` (`src/components/events/hooks/useEventsManager.js`) llamaba a `/api/sales/events/${event.id}` sin `limit`, truncando la respuesta a 50 celdas sobre las cuales `EventSalesModal.jsx` sumaba `groupedDays` y `overallPaymentTotals`.
+- [x] Declaradas en `feature_list.json` las tareas secuenciales **`feat-028`** (`not-started`, P0) y **`feat-029`** (`not-started`, P0, `dependencies: ["feat-028"]`) con criterios verificables y guardarraíles de líneas.
+- [x] Actualizados `sprint-contract.md`, `progress.md` y `session-handoff.md` con la especificación técnica completa lista para ejecución en sesión limpia.
 
 ## Blockers / Risks
-- Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`).
+- Ninguno activo. Cuidar en la ejecución los techos estrictos auditados por `m4-closing-immutability-thumbnails.test.js`: `saleKpiService.js <= 520L`, `saleController.js <= 160L`, `useEventsManager.js <= 230L`, `EventDayCard.jsx <= 180L` y `EventSalesModal.jsx <= 380L`.
 
 ## Files Touched
-- `src/components/manual-sale/ArchivedWebOrdersSection.jsx`
-- `src/components/manual-sale/hooks/useWebOrderImport.js`
-- `src/components/manual-sale/WebOrdersImportModal.jsx`
-- `src/components/WebOrdersInboxView.jsx`
-- `src/components/FastManualSaleForm.jsx`
-- `src/App.jsx`
-- `tests/sales/web-orders-archive-and-revive-ui.test.js`
-- `tests/sales/web-orders-import-ui.test.js`
 - `feature_list.json`
 - `sprint-contract.md`
 - `progress.md`
 - `session-handoff.md`
 
 ## Recommended Next Step
-- Repositorio en `clean-state` (`WIP = 0`; `feat-000..027` en `done`). Listo para recibir la siguiente solicitud del usuario o desplegar a producción.
+- Iniciar la siguiente sesión limpia ejecutando `bash ./init.sh`, pasar **`feat-028`** a `"in-progress"` (`WIP = 1`), completarla y certificarla, y enseguida ejecutar **`feat-029`** (`WIP = 1`) siguiendo `sprint-contract.md`.
