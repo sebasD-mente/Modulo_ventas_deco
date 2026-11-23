@@ -4,10 +4,10 @@ Este documento materializa la **Observabilidad de Proceso (Antes de Codificar)**
 
 ---
 
-## Estado Actual del Contrato (`WIP = 0` — `feat-028` Completada y Certificada; `feat-029` Lista para Ejecución)
-- **Última tarea certificada:** `feat-028` (`done`, P0 — Desbloqueo del Límite de 50 Transacciones en Eventos, Carga Completa de Todas las Jornadas y Resumen Contable Autoritativo de Recaudación).
-- **Siguiente tarea secuencial lista para ejecución (`WIP = 1`):**
-  - **`feat-029` (`not-started`, P0, `dependencies: ["feat-028"]`):** Rediseño del Encabezado del Evento (Nombre y Ubicación como Título sin `'Radar Financiero Ferial'`, `'20%'` ni Badge `'FASE 2...'`), Recaudación Inferior Exacta y Vista Completa por Jornada.
+## Estado Actual del Contrato (`WIP = 0` — `feat-028` y `feat-029` Completadas y Certificadas)
+- **Última tarea certificada:** `feat-029` (`done`, P0 — Rediseño del Encabezado del Evento con Nombre y Ubicación como Título sin `'Radar Financiero Ferial'`, `'20%'` ni Badge `'FASE 2...'`, Recaudación Inferior Exacta y Vista Completa por Jornada).
+- **Tareas en ejecución (`WIP = 0`):**
+  - Ninguna pendiente (`feat-000..029` en `done`).
 
 ---
 

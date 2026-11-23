@@ -268,4 +268,41 @@ describe('📊 Desbloqueo de Límite de 50 Ventas, Jornadas Completas y Recaudac
       restore();
     }
   });
+
+  it('4. EventSalesModal y EventDayCard (feat-029) muestran encabezado con Nombre/Ubicación, recaudación autoritativa y listado completo de jornadas y ventas', () => {
+    const modalSrc = fs.readFileSync(path.join(ROOT, 'src/components/events/modals/EventSalesModal.jsx'), 'utf-8');
+    const dayCardSrc = fs.readFileSync(path.join(ROOT, 'src/components/events/daily/EventDayCard.jsx'), 'utf-8');
+    const viewSrc = fs.readFileSync(path.join(ROOT, 'src/components/EventsManagementView.jsx'), 'utf-8');
+
+    // 1. Encabezado centrado en Nombre y Ubicación del evento, sin Radar Financiero Ferial ni 20% ni FASE 2
+    assert.ok(!modalSrc.includes('Radar Financiero Ferial'), 'No debe incluir el texto Radar Financiero Ferial');
+    assert.ok(!modalSrc.includes('20%'), 'No debe incluir referencias a 20% o ≤20%');
+    assert.ok(!modalSrc.includes('FASE 2'), 'No debe incluir el badge FASE 2');
+    assert.ok(modalSrc.includes('{event.name}'), 'Debe mostrar el nombre del evento como título principal');
+    assert.ok(modalSrc.includes("event.location || 'Ubicación no especificada'"), 'Debe mostrar la ubicación del evento');
+    assert.ok(modalSrc.includes('data-testid="modal-manage-expenses-btn"'), 'Debe mantener el botón Gastos a la derecha');
+
+    // 2. Recaudación inferior conectada a salesSummary.paymentTotals y standCollectedPayments
+    assert.ok(viewSrc.includes('salesSummary={m.eventSalesSummary}'), 'EventsManagementView debe pasar salesSummary a EventSalesModal');
+    assert.ok(modalSrc.includes('salesSummary?.paymentTotals'), 'EventSalesModal debe priorizar salesSummary.paymentTotals en Recaudación');
+    assert.ok(modalSrc.includes('sale.standCollectedPayments'), 'EventSalesModal debe respetar standCollectedPayments en cobros [SALDO]');
+
+    // 3. Agrupación completa de todas las jornadas y toggle de expansión funcional
+    assert.ok(modalSrc.includes('sale.standCollectedAt || sale.createdAt'), 'Debe agrupar jornadas por standCollectedAt || createdAt');
+    assert.ok(modalSrc.includes('s.standCollectedAmount ?? s.totalAmount'), 'Cada jornada debe totalizar standCollectedAmount ?? totalAmount');
+    assert.ok(modalSrc.includes("setExpandedDate(isDayExpanded ? 'NONE' : day.dateStr)"), 'El toggle debe permitir abrir y cerrar cualquier jornada incluyendo la primera');
+
+    // 4. EventDayCard muestra datos generales del día en su encabezado y todas las ventas al desplegar
+    assert.ok(dayCardSrc.includes('paymentTotals?.EFECTIVO'), 'EventDayCard debe mostrar Efectivo del día');
+    assert.ok(dayCardSrc.includes('paymentTotals?.TARJETA'), 'EventDayCard debe mostrar Tarjeta del día');
+    assert.ok(dayCardSrc.includes('paymentTotals?.TRANSFERENCIA'), 'EventDayCard debe mostrar Transferencia del día');
+    assert.ok(dayCardSrc.includes('sale.standCollectedAt || sale.createdAt'), 'EventDayCard debe usar la hora efectiva de cobro en stand');
+    assert.ok(dayCardSrc.includes('sale.standCollectedAmount ?? sale.totalAmount'), 'EventDayCard debe mostrar el monto efectivo cobrado en stand');
+    assert.ok(!dayCardSrc.includes('sales.slice('), 'EventDayCard jamás debe truncar las ventas del día con slice');
+
+    const modalLines = modalSrc.trim().split('\n').length;
+    const dayCardLines = dayCardSrc.trim().split('\n').length;
+    assert.ok(modalLines <= 380, `EventSalesModal.jsx debe respetar <= 380 líneas (actual: ${modalLines})`);
+    assert.ok(dayCardLines <= 180, `EventDayCard.jsx debe respetar <= 180 líneas (actual: ${dayCardLines})`);
+  });
 });

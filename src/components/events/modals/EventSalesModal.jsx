@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Eye, X, Loader2, Target, AlertCircle, Sparkles, Clock, Banknote, CreditCard, Smartphone, CheckCircle2, Receipt } from 'lucide-react';
+import { Eye, X, Loader2, MapPin, AlertCircle, Sparkles, Clock, Banknote, CreditCard, Smartphone, CheckCircle2, Receipt } from 'lucide-react';
 import EventDayCard from '../daily/EventDayCard.jsx';
 import { useModalBackHandler } from '../../../hooks/useSpaBackNavigation';
 
@@ -27,21 +27,32 @@ const formatSpanishDate = (dateStr) => {
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 };
 
-export default function EventSalesModal({ event, salesList, closingsList = [], sales, isLoading, onClose, onManageExpenses }) {
+export default function EventSalesModal({ event, salesList, salesSummary = null, closingsList = [], sales, isLoading, onClose, onManageExpenses }) {
   useModalBackHandler(Boolean(event), onClose);
   const [expandedDate, setExpandedDate] = useState(null);
   const list = useMemo(() => salesList || sales || [], [salesList, sales]);
 
   const overallPaymentTotals = useMemo(() => {
+    if (salesSummary?.paymentTotals) {
+      return {
+        EFECTIVO: Number(salesSummary.paymentTotals.EFECTIVO || 0),
+        TARJETA: Number(salesSummary.paymentTotals.TARJETA || 0),
+        TRANSFERENCIA: Number(salesSummary.paymentTotals.TRANSFERENCIA || 0),
+        OTRO: Number(salesSummary.paymentTotals.OTRO || 0),
+      };
+    }
     const totals = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0, OTRO: 0 };
     list.forEach((sale) => {
-      (sale.payments || []).forEach((p) => {
+      const effectivePayments = Array.isArray(sale.standCollectedPayments)
+        ? sale.standCollectedPayments
+        : (sale.payments || []);
+      effectivePayments.forEach((p) => {
         const m = totals[p.method] !== undefined ? p.method : 'OTRO';
         totals[m] = Number((totals[m] + Number(p.amount || 0)).toFixed(2));
       });
     });
     return totals;
-  }, [list]);
+  }, [list, salesSummary]);
 
   const closingsSummary = useMemo(() => {
     let reconciled = 0;
@@ -67,12 +78,14 @@ export default function EventSalesModal({ event, salesList, closingsList = [], s
 
     const groups = new Map();
     list.forEach((sale) => {
-      const rawDateStr = getGuatemalaDateStr(sale.createdAt);
+      const effectiveTimestamp = sale.standCollectedAt || sale.createdAt;
+      const rawDateStr = getGuatemalaDateStr(effectiveTimestamp);
       const dayClosing = closingByDate.get(rawDateStr);
       const isPostClosingRollover = Boolean(
         dayClosing?.closingDate &&
-        sale.createdAt &&
-        new Date(sale.createdAt).getTime() > new Date(dayClosing.closingDate).getTime()
+        (sale.standCollectedAt
+          ? new Date(sale.standCollectedAt).getTime() > new Date(dayClosing.closingDate).getTime()
+          : (sale.createdAt && new Date(sale.createdAt).getTime() > new Date(dayClosing.closingDate).getTime()))
       );
       const dateStr = isPostClosingRollover ? shiftGuatemalaDateStr(rawDateStr, 1) : rawDateStr;
       if (!groups.has(dateStr)) groups.set(dateStr, []);
@@ -82,12 +95,17 @@ export default function EventSalesModal({ event, salesList, closingsList = [], s
     const sortedDates = Array.from(groups.keys()).sort((a, b) => b.localeCompare(a));
     return sortedDates.map((dateStr) => {
       const daySales = groups.get(dateStr) || [];
-      const totalSold = daySales.reduce((acc, s) => acc + Number(s.totalAmount || 0), 0);
-      const paymentTotals = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0 };
+      const totalSold = Number(
+        daySales.reduce((acc, s) => acc + Number(s.standCollectedAmount ?? s.totalAmount ?? 0), 0).toFixed(2)
+      );
+      const paymentTotals = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0, OTRO: 0 };
       daySales.forEach((s) => {
-        (s.payments || []).forEach((p) => {
-          const m = p.method || 'EFECTIVO';
-          if (paymentTotals[m] !== undefined) paymentTotals[m] += Number(p.amount || 0);
+        const effectivePayments = Array.isArray(s.standCollectedPayments)
+          ? s.standCollectedPayments
+          : (s.payments || []);
+        effectivePayments.forEach((p) => {
+          const m = paymentTotals[p.method] !== undefined ? p.method : 'OTRO';
+          paymentTotals[m] = Number((paymentTotals[m] + Number(p.amount || 0)).toFixed(2));
         });
       });
 
@@ -102,38 +120,32 @@ export default function EventSalesModal({ event, salesList, closingsList = [], s
   if (!event) return null;
 
   const fin = event.financials || {};
+  const totalTransactionsCount = Number(salesSummary?.totalTransactions ?? list.length);
   const totalExpenses = Number(fin.totalExpenses || 0);
   const standRentCost = Number(fin.standRentCost || 0);
   const otherOperationalCost = Number(fin.otherOperationalCost || 0);
-  const cumulativeSold = Number(fin.cumulativeSold !== undefined ? fin.cumulativeSold : (event.totalSold || 0));
+  const cumulativeSold = Number(
+    fin.cumulativeSold !== undefined
+      ? fin.cumulativeSold
+      : (salesSummary?.totalSold !== undefined ? salesSummary.totalSold : (event.totalSold || 0))
+  );
   const dailySold = Number(fin.dailySold !== undefined ? fin.dailySold : (groupedDays.find((d) => d.isToday)?.totalSold || 0));
   const preProductionBalance = Number(fin.preProductionBalance !== undefined ? fin.preProductionBalance : (cumulativeSold - totalExpenses));
-  const healthySalesTarget20Pct = Number(fin.healthySalesTarget20Pct || 0);
+  const healthySalesTarget = Number(fin.healthySalesTarget20Pct || 0);
   const standRentRatioPct = Number(
     fin.standRentRatioPct !== undefined
       ? fin.standRentRatioPct
       : (standRentCost > 0 && cumulativeSold > 0 ? ((standRentCost / cumulativeSold) * 100).toFixed(1) : 0)
   );
-  const healthPhase = fin.healthPhase || (
-    totalExpenses === 0 ? 'SIN_GASTOS'
-      : preProductionBalance < 0 ? 'EN_RECUPERACION'
-        : standRentCost > 0 && standRentRatioPct <= 20 ? 'EVENTO_SALUDABLE_20PCT' : 'GASTOS_CUBIERTOS_RUMBO_20'
-  );
+  const isHealthyRentTarget = standRentCost > 0 && standRentRatioPct <= 20;
   const totalEventDays = Number(fin.totalEventDays || 1);
   const requiredDailyRunRate = Number(fin.requiredDailyRunRate || 0);
   const requiredDailyMediumPosters = Number(fin.requiredDailyMediumPosters || 0);
   const healthyTargetProgress = Number(
     fin.healthyTargetProgress !== undefined
       ? fin.healthyTargetProgress
-      : (healthySalesTarget20Pct > 0 ? Math.min(100, Math.round((cumulativeSold / healthySalesTarget20Pct) * 100)) : 0)
+      : (healthySalesTarget > 0 ? Math.min(100, Math.round((cumulativeSold / healthySalesTarget) * 100)) : 0)
   );
-
-  const phaseConfig = {
-    SIN_GASTOS: { color: 'text-neutral-400 bg-neutral-900 border-neutral-700', label: '⚪ SIN GASTOS REGISTRADOS' },
-    EN_RECUPERACION: { color: 'text-red-400 bg-red-950/60 border-red-800', label: '🔴 FASE 1: RECUPERANDO GASTOS DE FERIA' },
-    GASTOS_CUBIERTOS_RUMBO_20: { color: 'text-white bg-neutral-900 border-neutral-600', label: '⚪ FASE 2: GASTOS CUBIERTOS • RUMBO AL ≤20%' },
-    EVENTO_SALUDABLE_20PCT: { color: 'text-emerald-400 bg-emerald-950/60 border-emerald-800', label: '🟢 FASE 3: STAND SALUDABLE (ARRIENDO ≤ 20%)' },
-  }[healthPhase] || { color: 'text-neutral-400 bg-neutral-900 border-neutral-700', label: '⚪ EVALUANDO' };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
@@ -157,7 +169,7 @@ export default function EventSalesModal({ event, salesList, closingsList = [], s
               )}
             </div>
             <span className="text-xs text-neutral-400 block mt-0.5">
-              Total Acumulado: <strong className="text-emerald-400 font-mono">Q {Number(event.totalSold || 0).toFixed(2)}</strong> ({list.length} transacciones)
+              Total Acumulado: <strong className="text-emerald-400 font-mono">Q {Number(salesSummary?.totalSold ?? event.totalSold ?? cumulativeSold ?? 0).toFixed(2)}</strong> ({totalTransactionsCount} transacciones)
             </span>
           </div>
           <button type="button" onClick={onClose} className="text-neutral-400 hover:text-white cursor-pointer">
@@ -166,38 +178,29 @@ export default function EventSalesModal({ event, salesList, closingsList = [], s
         </div>
 
         <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 no-scrollbar text-xs">
-          {/* RADAR FINANCIERO FERIAL (REGLA DEL 20%) INTEGRADO EN EL EVENTO */}
-          <div data-testid="event-modal-financial-radar" className="p-4 rounded-2xl bg-black border border-neutral-800 space-y-3 shadow-lg">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-800 pb-2.5">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-neutral-900 text-white border border-neutral-800">
-                  <Target className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-xs uppercase tracking-wider text-white">
-                    Radar Financiero Ferial (Regla del 20%)
-                  </h4>
-                  <p className="text-[10px] text-neutral-400">
-                    {event.location ? `${event.name} • ${event.location}` : event.name}
-                  </p>
-                </div>
+          {/* ENCABEZADO DEL EVENTO Y RESUMEN CONTABLE */}
+          <div data-testid="event-modal-financial-radar" className="p-4 sm:p-5 rounded-2xl bg-black border border-neutral-800 space-y-3.5 shadow-lg">
+            <div className="flex items-start sm:items-center justify-between gap-3 border-b border-neutral-800 pb-3">
+              <div className="min-w-0 flex-1">
+                <h4 className="font-black text-sm sm:text-base text-white truncate">
+                  {event.name}
+                </h4>
+                <p className="text-xs text-neutral-400 flex items-center gap-1.5 mt-0.5 truncate">
+                  <MapPin className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                  <span className="truncate">{event.location || 'Ubicación no especificada'}</span>
+                </p>
               </div>
-              <div className="flex items-center gap-2 flex-wrap self-start sm:self-center">
-                <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-md border uppercase tracking-wider ${phaseConfig.color}`}>
-                  {phaseConfig.label}
-                </span>
-                {onManageExpenses && (
-                  <button
-                    type="button"
-                    data-testid="modal-manage-expenses-btn"
-                    onClick={() => onManageExpenses(event)}
-                    className="min-h-[36px] px-2.5 py-1 rounded-lg bg-white hover:bg-neutral-200 text-black font-black text-[11px] inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
-                  >
-                    <Receipt className="w-3.5 h-3.5 shrink-0" />
-                    <span>Gastos</span>
-                  </button>
-                )}
-              </div>
+              {onManageExpenses && (
+                <button
+                  type="button"
+                  data-testid="modal-manage-expenses-btn"
+                  onClick={() => onManageExpenses(event)}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white hover:bg-neutral-200 text-black font-black text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm shrink-0"
+                >
+                  <Receipt className="w-3.5 h-3.5 shrink-0" />
+                  <span>Gastos</span>
+                </button>
+              )}
             </div>
 
             {totalExpenses === 0 ? (
@@ -222,58 +225,58 @@ export default function EventSalesModal({ event, salesList, closingsList = [], s
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                  <div className="p-2.5 rounded-xl bg-neutral-950 border border-neutral-800">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+                  <div className="p-3 rounded-xl bg-neutral-950 border border-neutral-800 flex flex-col justify-between">
                     <span className="text-[9px] text-neutral-400 block font-semibold uppercase">Venta Acumulada</span>
-                    <span className="text-xs sm:text-sm font-black font-mono text-white">Q {cumulativeSold.toFixed(2)}</span>
+                    <span className="text-xs sm:text-sm font-black font-mono text-white my-0.5">Q {cumulativeSold.toFixed(2)}</span>
                     <span className="text-[9px] text-neutral-500 block font-mono">
-                      {event.status === 'ACTIVO' || dailySold > 0 ? `Hoy: Q ${dailySold.toFixed(2)}` : `${list.length} ventas`}
+                      {event.status === 'ACTIVO' || dailySold > 0 ? `Hoy: Q ${dailySold.toFixed(2)}` : `${totalTransactionsCount} ventas`}
                     </span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-neutral-950 border border-neutral-800">
+                  <div className="p-3 rounded-xl bg-neutral-950 border border-neutral-800 flex flex-col justify-between">
                     <span className="text-[9px] text-neutral-400 block font-semibold uppercase">Gastos Operativos</span>
-                    <span className="text-xs sm:text-sm font-black font-mono text-red-400">Q {totalExpenses.toFixed(2)}</span>
+                    <span className="text-xs sm:text-sm font-black font-mono text-red-400 my-0.5">Q {totalExpenses.toFixed(2)}</span>
                     <span className="text-[9px] text-neutral-500 block truncate" title={`Stand: Q${standRentCost} • Otros: Q${otherOperationalCost}`}>
                       Stand: Q{standRentCost.toFixed(0)} • Otros: Q{otherOperationalCost.toFixed(0)}
                     </span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-neutral-950 border border-neutral-800">
+                  <div className="p-3 rounded-xl bg-neutral-950 border border-neutral-800 flex flex-col justify-between">
                     <span className="text-[9px] text-neutral-400 block font-semibold uppercase">Balance Pre-Prod</span>
-                    <span className={`text-xs sm:text-sm font-black font-mono ${preProductionBalance >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                    <span className={`text-xs sm:text-sm font-black font-mono my-0.5 ${preProductionBalance >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                       {preProductionBalance >= 0 ? `+Q ${preProductionBalance.toFixed(2)}` : `-Q ${Math.abs(preProductionBalance).toFixed(2)}`}
                     </span>
                     <span className="text-[9px] text-neutral-500 block">Post-stand</span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-neutral-950 border border-neutral-800">
-                    <span className="text-[9px] text-neutral-400 block font-semibold uppercase">Peso Arriendo (≤20%)</span>
-                    <span className={`text-xs sm:text-sm font-black font-mono ${standRentRatioPct <= 20 && standRentCost > 0 ? 'text-emerald-400' : 'text-white'}`}>
+                  <div className="p-3 rounded-xl bg-neutral-950 border border-neutral-800 flex flex-col justify-between">
+                    <span className="text-[9px] text-neutral-400 block font-semibold uppercase">Peso Arriendo</span>
+                    <span className={`text-xs sm:text-sm font-black font-mono my-0.5 ${isHealthyRentTarget ? 'text-emerald-400' : 'text-white'}`}>
                       {standRentCost > 0 ? `${standRentRatioPct}%` : 'N/A'}
                     </span>
-                    <span className="text-[9px] text-neutral-500 block font-mono">Meta: Q {healthySalesTarget20Pct.toFixed(0)}</span>
+                    <span className="text-[9px] text-neutral-500 block font-mono">Meta: Q {healthySalesTarget.toFixed(0)}</span>
                   </div>
                 </div>
 
-                <div className="space-y-1 pt-0.5">
+                <div className="space-y-1.5 pt-0.5">
                   <div className="flex items-center justify-between text-[10px]">
                     <span className="text-neutral-400 font-medium">
-                      Progreso Meta 20% (5x Arriendo): <strong className="text-white font-mono">{healthyTargetProgress}%</strong>
+                      Progreso Meta de Arriendo: <strong className="text-white font-mono">{healthyTargetProgress}%</strong>
                     </span>
                     <span className="text-neutral-400 font-mono">
-                      {cumulativeSold >= healthySalesTarget20Pct ? (
+                      {cumulativeSold >= healthySalesTarget ? (
                         <span className="text-emerald-400 font-bold flex items-center gap-1">
                           <Sparkles className="w-3 h-3" /> Stand en zona de alta rentabilidad
                         </span>
                       ) : (
-                        <span>Faltan Q {Math.max(0, healthySalesTarget20Pct - cumulativeSold).toFixed(2)}</span>
+                        <span>Faltan Q {Math.max(0, healthySalesTarget - cumulativeSold).toFixed(2)}</span>
                       )}
                     </span>
                   </div>
                   <div className="w-full h-2 rounded-full bg-neutral-900 overflow-hidden border border-neutral-800">
                     <div
                       className={`h-full transition-all duration-500 ${
-                        healthPhase === 'EVENTO_SALUDABLE_20PCT'
+                        isHealthyRentTarget
                           ? 'bg-emerald-400'
-                          : healthPhase === 'GASTOS_CUBIERTOS_RUMBO_20'
+                          : preProductionBalance >= 0
                             ? 'bg-white'
                             : 'bg-red-400'
                       }`}
@@ -283,13 +286,13 @@ export default function EventSalesModal({ event, salesList, closingsList = [], s
                 </div>
 
                 {requiredDailyRunRate > 0 && (
-                  <div className="p-2 rounded-lg bg-neutral-950 border border-neutral-800 text-[10px] text-neutral-300 flex items-center justify-between flex-wrap gap-1.5">
+                  <div className="p-2.5 rounded-xl bg-neutral-950 border border-neutral-800 text-[10px] text-neutral-300 flex items-center justify-between flex-wrap gap-1.5">
                     <span className="flex items-center gap-1 text-neutral-400">
                       <Clock className="w-3 h-3 text-neutral-400 shrink-0" />
                       <span>Duración: <strong className="text-white">{totalEventDays} día(s)</strong></span>
                     </span>
                     <span className="font-medium text-right">
-                      Ritmo diario meta 20%: <strong className="text-white font-mono">Q {requiredDailyRunRate.toFixed(2)}/día</strong>{' '}
+                      Ritmo diario requerido: <strong className="text-white font-mono">Q {requiredDailyRunRate.toFixed(2)}/día</strong>{' '}
                       <span className="text-neutral-500">(~{requiredDailyMediumPosters} cuadros M/día)</span>
                     </span>
                   </div>
@@ -297,17 +300,17 @@ export default function EventSalesModal({ event, salesList, closingsList = [], s
               </>
             )}
 
-            {/* Resumen de Formas de Pago y Cierres de Caja */}
-            <div className="p-2.5 rounded-xl bg-neutral-950 border border-neutral-800/90 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+            {/* Resumen Autoritativo de Formas de Pago y Cierres de Caja */}
+            <div className="p-3 rounded-xl bg-neutral-950 border border-neutral-800/90 flex flex-wrap items-center justify-between gap-2.5 text-[10px]">
               <div className="flex items-center gap-2 flex-wrap text-neutral-300">
                 <span className="font-semibold text-neutral-400 uppercase tracking-wider">Recaudación:</span>
-                <span className="flex items-center gap-1 bg-black/60 px-2 py-0.5 rounded border border-neutral-800">
+                <span className="flex items-center gap-1 bg-black/60 px-2 py-0.5 rounded border border-neutral-800 font-mono">
                   <Banknote className="w-3 h-3 text-emerald-400" /> Q {overallPaymentTotals.EFECTIVO.toFixed(2)}
                 </span>
-                <span className="flex items-center gap-1 bg-black/60 px-2 py-0.5 rounded border border-neutral-800">
+                <span className="flex items-center gap-1 bg-black/60 px-2 py-0.5 rounded border border-neutral-800 font-mono">
                   <CreditCard className="w-3 h-3 text-blue-400" /> Q {overallPaymentTotals.TARJETA.toFixed(2)}
                 </span>
-                <span className="flex items-center gap-1 bg-black/60 px-2 py-0.5 rounded border border-neutral-800">
+                <span className="flex items-center gap-1 bg-black/60 px-2 py-0.5 rounded border border-neutral-800 font-mono">
                   <Smartphone className="w-3 h-3 text-purple-400" /> Q {overallPaymentTotals.TRANSFERENCIA.toFixed(2)}
                 </span>
               </div>
@@ -322,10 +325,10 @@ export default function EventSalesModal({ event, salesList, closingsList = [], s
 
           <div className="pt-1 flex items-center justify-between">
             <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-300">
-              Movimientos por Jornada ({groupedDays.length} días)
+              Movimientos por Jornada ({groupedDays.length} {groupedDays.length === 1 ? 'día' : 'días'})
             </h4>
             <span className="text-[10px] text-neutral-500 font-mono">
-              {list.length} {list.length === 1 ? 'transacción' : 'transacciones'} registradas
+              {totalTransactionsCount} {totalTransactionsCount === 1 ? 'transacción' : 'transacciones'} registradas
             </span>
           </div>
 
@@ -339,14 +342,17 @@ export default function EventSalesModal({ event, salesList, closingsList = [], s
               No hay ventas registradas todavía para este evento.
             </div>
           ) : (
-            groupedDays.map((day, idx) => (
-              <EventDayCard
-                key={day.dateStr}
-                dayData={day}
-                isExpanded={expandedDate === day.dateStr || (expandedDate === null && idx === 0)}
-                onToggleExpand={() => setExpandedDate(expandedDate === day.dateStr ? 'NONE' : day.dateStr)}
-              />
-            ))
+            groupedDays.map((day, idx) => {
+              const isDayExpanded = expandedDate === day.dateStr || (expandedDate === null && idx === 0);
+              return (
+                <EventDayCard
+                  key={day.dateStr}
+                  dayData={day}
+                  isExpanded={isDayExpanded}
+                  onToggleExpand={() => setExpandedDate(isDayExpanded ? 'NONE' : day.dateStr)}
+                />
+              );
+            })
           )}
         </div>
 

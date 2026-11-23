@@ -200,6 +200,7 @@ export default function EventsManagementView({ onEventActivated, onEventsChanged
       <EventSalesModal
         event={activeSalesEvent}
         salesList={m.eventSalesList}
+        salesSummary={m.eventSalesSummary}
         closingsList={m.eventClosingsList}
         isLoading={m.isLoadingSales}
         onClose={() => m.setSelectedEventForSales(null)}

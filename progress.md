@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-22 23:54
-**Session ID:** sesion-041 (Implementación y Certificación de `feat-028`: Desbloqueo de Límite de 50 Transacciones, Carga Completa de Todas las Jornadas/Ventas y Resumen Contable Autoritativo de Recaudación)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..028` en `done`; `feat-029` en `not-started`)
+**Last Updated:** 2026-11-23 06:48
+**Session ID:** sesion-042 (Implementación y Certificación de `feat-029`: Rediseño del Encabezado del Evento con Nombre y Ubicación como Título sin `'Radar Financiero Ferial'`, `'20%'` ni Badge `'FASE 2...'`, Recaudación Inferior Exacta y Vista Completa por Jornada)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..029` en `done`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -122,12 +122,17 @@
   - Aislado el filtro histórico de stand (`!date && !month && isStand`) para incluir las ventas propias del stand (`{ eventId }`) y restringir `pickupEventId === eventId` exclusivamente a retiros ya liquidados en ese stand (`balanceDue <= 0` con pagos `'[SALDO]'`), enriqueciendo `standCollectedAmount`, `standCollectedAt` y `standCollectedPayments` y calculando un bloque autoritativo `summary: { totalTransactions, totalSold, paymentTotals: { EFECTIVO, TARJETA, TRANSFERENCIA, OTRO } }` sobre el 100% de las transacciones del evento (expuesto también en `server/controllers/saleController.js`, `154L <= 160L`).
   - Actualizado `viewEventSales` en `src/components/events/hooks/useEventsManager.js` (`225L <= 230L`) para consultar `/api/sales/events/${event.id}?limit=5000`, drenar páginas siguientes si `pagination.hasNext` es `true` y almacenar `eventSalesSummary`.
   - Creada la suite `tests/events/event-full-jornadas-and-accurate-totals.test.js` (`3/3 PASS`).
+- [x] **Rediseño del Encabezado del Evento (Nombre y Ubicación como Título sin `'Radar Financiero Ferial'`, `'20%'` ni Badge `'FASE 2...'`), Recaudación Inferior Exacta y Vista Completa por Jornada `feat-029` (`65/65` `event-full-jornadas` + `events-clean-view` + `m4` + `surgery-053/058/065` + `daily-shift-closing` PASS, `265/265` unit tests PASS, `npm run harness:check` `HARNESS_PASS`, `bash ./init.sh` `100/100`)**:
+  - Rediseñado el encabezado superior de `src/components/events/modals/EventSalesModal.jsx` (`370L <= 380L`, `0` clases `amber-*`/`orange-*`) eliminando por completo el título `'Radar Financiero Ferial (Regla del 20%)'`, las menciones al `'20%'` / `'≤20%'` y el badge de fase (`'FASE 1/2/3...'` / `'SIN GASTOS REGISTRADOS'`), colocando el Nombre y la Ubicación del Evento como título principal con el botón `'Gastos'` (`data-testid="modal-manage-expenses-btn"`) a la derecha y redistribuyendo las 4 tarjetas contables (`Venta Acumulada`, `Gastos Operativos`, `Balance Pre-Prod`, `Peso Arriendo`), la barra de progreso (`Progreso Meta de Arriendo:`) y la cinta de duración/ritmo diario (`Ritmo diario requerido:`).
+  - Cableado `salesSummary={m.eventSalesSummary}` desde `src/components/EventsManagementView.jsx` (`219L`) hacia `EventSalesModal.jsx`, alimentando la fila inferior de `Recaudación` (`Efectivo`, `Tarjeta`, `Transferencia`) y el conteo total de transacciones directamente desde `salesSummary.paymentTotals` y `sale.standCollectedPayments` sin depender de celdas limitadas.
+  - Actualizada la agrupación de jornadas en `EventSalesModal.jsx` y el renderizado diario en `src/components/events/daily/EventDayCard.jsx` (`165L <= 180L`) para usar `sale.standCollectedAt || sale.createdAt` (preservando `shiftGuatemalaDateStr(rawDateStr, 1)` para ventas post-cierre), totalizar `s.standCollectedAmount ?? s.totalAmount`, corregir el toggle de expansión/contracción del primer día y mostrar el 100% de las jornadas y de las ventas de cada día.
+  - Actualizadas las suites `tests/events/events-clean-view-and-modal-radar.test.js` y `tests/events/event-full-jornadas-and-accurate-totals.test.js`.
 
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..028` en `done`; `feat-029` en `not-started`).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..029` en `done`).
 
 ### What's Next
-- [ ] **`feat-029` (`not-started`, P0, `dependencies: ["feat-028"]`)**: Rediseño del encabezado dentro del evento (`EventSalesModal.jsx <= 380L` y `EventDayCard.jsx <= 180L`) con Nombre y Ubicación del Evento como título principal (eliminando `'Radar Financiero Ferial'`, lo del `'20%'` y el badge `'FASE 2: GASTOS...'`), redistribución espacial, recaudación inferior 100% exacta y listado completo de todas las jornadas y todas las ventas al entrar a cada día.
+- Backlog actual (`feat-000..029`) completado al 100% (`WIP = 0`). Listo para la siguiente solicitud funcional o despliegue a producción.
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).
@@ -191,15 +196,18 @@
   - Resolution: Se dividió el trabajo en 2 tareas secuenciales P0: **`feat-028`** (backend `saleKpiService.js <= 520L` + `saleController.js <= 160L` + hook `useEventsManager.js <= 230L`: elevar `limit` por defecto a `5000` / tope `10000` / `'all'`, aislar retiros en stand solo a cobros `[SALDO]` liquidados, exponer `summary` autoritativo con `totalTransactions`, `totalSold` y `paymentTotals`, y drenar todas las páginas en `viewEventSales`) y **`feat-029`** (UI `EventSalesModal.jsx <= 380L` + `EventDayCard.jsx <= 180L` + `EventsManagementView.jsx`: titular la tarjeta superior con Nombre y Ubicación del Evento sin `'Radar Financiero Ferial'`, `'20%'` ni badge `'FASE 2...'`, alimentar `Recaudación` inferior con el 100% real de transacciones/`summary.paymentTotals`, y listar todas las jornadas con sus totales, desgloses por método de pago y listado completo de ventas al entrar a cada día).
 
 ## Files Modified This Session
-- `feature_list.json` — Declaración de `feat-028` (`not-started`, P0) y `feat-029` (`not-started`, P0, `dependencies: ["feat-028"]`) (`0 CRLF`).
-- `sprint-contract.md` — Especificación técnica detallada, diagnóstico de causa raíz y guardarraíles de techos de líneas para `feat-028` y `feat-029` (`0 CRLF`).
-- `progress.md` y `session-handoff.md` — Registro de decisión arquitectónica y acta de entrega lista para ejecución en sesión limpia (`WIP = 0`, `0 CRLF`).
+- `src/components/events/modals/EventSalesModal.jsx` — Rediseño del encabezado con Nombre y Ubicación del Evento como título principal, retiro de `'Radar Financiero Ferial'`, `'20%'` y badge `'FASE 2...'`, recaudación inferior alimentada por `salesSummary?.paymentTotals` + `standCollectedPayments`, agrupación completa de jornadas por `standCollectedAt || createdAt` y corrección del toggle del primer día (`370L <= 380L`, `0 CRLF`).
+- `src/components/events/daily/EventDayCard.jsx` — Uso de `standCollectedAt || createdAt`, `standCollectedPayments` y `standCollectedAmount ?? totalAmount` para mostrar con exactitud todas las ventas al desplegar cada jornada (`165L <= 180L`, `0 CRLF`).
+- `src/components/EventsManagementView.jsx` — Cableado de `salesSummary={m.eventSalesSummary}` hacia `EventSalesModal` (`219L`, `0 CRLF`).
+- `tests/events/events-clean-view-and-modal-radar.test.js` y `tests/events/event-full-jornadas-and-accurate-totals.test.js` — Contratos actualizados y verificados para `feat-029` (`0 CRLF`).
+- `feature_list.json`, `sprint-contract.md`, `progress.md` y `session-handoff.md` — Cierre certificado de `feat-029` (`WIP = 0`, `0 CRLF`).
 
 ## Verification Evidence
-- [x] `bash ./init.sh` -> `Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS, check-architecture 0 violations, audit-secrets 205 files OK, verify-gemini-models PASS, zero-trust 13/13 PASS, vite build 1575 modules PASS)`.
+- [x] `node --test tests/events/event-full-jornadas-and-accurate-totals.test.js tests/events/events-clean-view-and-modal-radar.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js tests/adversarial/surgery-053-multi-event-radar-contracts.test.js tests/adversarial/surgery-058-accounting-transparency-and-breakdown.test.js tests/adversarial/surgery-065-events-compact-cards-and-back-navigation.test.js tests/sales/daily-shift-closing-rollover.test.js` -> `Exit code 0 (65/65 PASS across 28 suites in 335.85ms)`.
+- [x] `npm run harness:check` -> `status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 34.26s (check-architecture PASS, validate-harness 100/100, 205 secrets OK, 293 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1575 modules PASS)`.
+- [x] `bash ./init.sh` -> `Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS)`.
 - [x] `bash scripts/check-architecture.sh` -> `Exit code 0 (0 violations)`.
 - [x] `node scripts/validate-harness.mjs --min-score 100` -> `Overall: 100/100 (25/25 PASS, WIP = 0 <= 1, sequential DAG valid)`.
 
 ## Notes for Next Session
-1. Iniciar **`feat-028`** cambiando su estado a `"in-progress"` (`WIP = 1`), respetando los techos estrictos (`saleKpiService.js <= 520L`, `saleController.js <= 160L`, `useEventsManager.js <= 230L`).
-2. Una vez certificada `feat-028` en `"done"`, iniciar **`feat-029`** (`WIP = 1`), respetando los techos estrictos (`EventSalesModal.jsx <= 380L`, `EventDayCard.jsx <= 180L`, `0` clases `amber-*`/`orange-*` en `EventSalesModal.jsx` y `EventsManagementView.jsx`).
+1. Todas las tareas declaradas en `feature_list.json` (`feat-000..029`) están en estado `"done"` y verificadas con `Overall: 100/100`.

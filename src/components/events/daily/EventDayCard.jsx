@@ -80,7 +80,15 @@ export default function EventDayCard({ dayData, isExpanded, onToggleExpand }) {
       {isExpanded && (
         <div className="p-3 sm:p-4 bg-black/70 border-t border-neutral-800/80 space-y-2.5">
           {sales.map((sale) => {
-            const timeStr = new Date(sale.createdAt).toLocaleTimeString('es-GT', { timeZone: 'America/Guatemala', hour: '2-digit', minute: '2-digit' });
+            const effectiveTime = sale.standCollectedAt || sale.createdAt;
+            const timeStr = new Date(effectiveTime).toLocaleTimeString('es-GT', { timeZone: 'America/Guatemala', hour: '2-digit', minute: '2-digit' });
+            const effectivePayments = Array.isArray(sale.standCollectedPayments) && sale.standCollectedPayments.length > 0
+              ? sale.standCollectedPayments
+              : (sale.payments || []);
+            const displayTotal = Number(sale.standCollectedAmount ?? sale.totalAmount ?? 0);
+            const hasMultiplePayments = Array.isArray(sale.standCollectedPayments)
+              ? effectivePayments.length > 1
+              : Boolean(sale.payments && sale.payments.length > 1);
             return (
               <div key={sale.id} className="p-3 rounded-xl bg-neutral-950 border border-neutral-800/80 space-y-2">
                 <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
@@ -90,15 +98,15 @@ export default function EventDayCard({ dayData, isExpanded, onToggleExpand }) {
                     <span className="text-neutral-400 text-[11px]">• {sale.seller?.fullName || 'Vendedor'}</span>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    {sale.payments && sale.payments.length > 1 ? (
-                      sale.payments.map((p, pIdx) => (
+                    {hasMultiplePayments ? (
+                      effectivePayments.map((p, pIdx) => (
                         <span key={pIdx} className="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-900 border border-neutral-800 text-neutral-300">
                           {p.method}: Q {Number(p.amount).toFixed(2)}
                         </span>
                       ))
                     ) : (
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-900 border border-neutral-800 text-neutral-300">
-                        {sale.payments?.[0]?.method || 'EFECTIVO'}{Number(sale.balanceDue || 0) > 0 ? ` (Abono: Q ${Number(sale.payments?.[0]?.amount || 0).toFixed(2)})` : ''}
+                        {effectivePayments[0]?.method || 'EFECTIVO'}{Number(sale.balanceDue || 0) > 0 ? ` (Abono: Q ${Number(effectivePayments[0]?.amount || 0).toFixed(2)})` : ''}
                       </span>
                     )}
                     {Number(sale.balanceDue || 0) > 0 && (
@@ -107,7 +115,7 @@ export default function EventDayCard({ dayData, isExpanded, onToggleExpand }) {
                       </span>
                     )}
                     <span className="font-mono font-black text-emerald-400 text-xs">
-                      Q {Number(sale.totalAmount).toFixed(2)}
+                      Q {displayTotal.toFixed(2)}
                     </span>
                     <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-neutral-900 border border-neutral-800 text-neutral-500">
                       Inmutable / Cerrada

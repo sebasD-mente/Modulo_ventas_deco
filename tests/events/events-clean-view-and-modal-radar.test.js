@@ -42,28 +42,35 @@ describe('🏛️ [feat-015] Limpieza de Vista de Eventos e Integración Context
     assert.ok(archivedEventsIdx > confirmedEventsIdx, 'Eventos Archivados debe aparecer al final después de Confirmados');
   });
 
-  it('3. EventSalesModal.jsx integra el Radar Financiero Ferial completo, gestión de gastos, pagos, cortes y jornadas', () => {
+  it('3. EventSalesModal.jsx presenta encabezado limpio con Nombre y Ubicación del Evento (sin Radar Financiero Ferial, 20% ni FASE 2), gestión de gastos, recaudación exacta, cortes y jornadas', () => {
     const modalCode = fs.readFileSync(path.join(ROOT, 'src/components/events/modals/EventSalesModal.jsx'), 'utf-8');
     const viewCode = fs.readFileSync(path.join(ROOT, 'src/components/EventsManagementView.jsx'), 'utf-8');
 
-    // Conexión de evento vivo y gestión de gastos desde EventsManagementView hacia EventSalesModal
+    // Conexión de evento vivo, salesSummary y gestión de gastos desde EventsManagementView hacia EventSalesModal
     assert.ok(viewCode.includes('activeSalesEvent'), 'EventsManagementView debe resolver activeSalesEvent actualizado desde m.events');
+    assert.ok(viewCode.includes('salesSummary={m.eventSalesSummary}'), 'EventsManagementView debe pasar salesSummary={m.eventSalesSummary} a EventSalesModal');
     assert.ok(viewCode.includes('onManageExpenses={'), 'EventsManagementView debe pasar onManageExpenses a EventSalesModal');
 
-    // Integración completa dentro del modal individual de cada evento
-    assert.ok(modalCode.includes('data-testid="event-modal-financial-radar"'), 'Debe renderizar el contenedor del radar contextual');
-    assert.ok(modalCode.includes('Radar Financiero Ferial (Regla del 20%)'), 'Debe titular el Radar Financiero Ferial (Regla del 20%)');
-    assert.ok(modalCode.includes('data-testid="modal-manage-expenses-btn"'), 'Debe exponer acción directa para gestionar gastos en la cabecera del radar');
+    // Encabezado limpio con Nombre y Ubicación del evento y botón Gastos (feat-029)
+    assert.ok(modalCode.includes('data-testid="event-modal-financial-radar"'), 'Debe renderizar el contenedor financiero contextual del evento');
+    assert.ok(!modalCode.includes('Radar Financiero Ferial'), 'NO debe mostrar el título Radar Financiero Ferial');
+    assert.ok(!modalCode.includes('20%'), 'NO debe mostrar referencias a 20% ni ≤20% en EventSalesModal.jsx');
+    assert.ok(!modalCode.includes('FASE 1') && !modalCode.includes('FASE 2') && !modalCode.includes('FASE 3'), 'NO debe mostrar el badge de FASE 1 / FASE 2 / FASE 3');
+    assert.ok(!modalCode.includes('SIN GASTOS REGISTRADOS'), 'NO debe mostrar el badge SIN GASTOS REGISTRADOS');
+    assert.ok(modalCode.includes('{event.name}'), 'Debe mostrar el nombre del evento como título principal');
+    assert.ok(modalCode.includes("event.location || 'Ubicación no especificada'"), 'Debe mostrar la ubicación del evento debajo del título');
+    assert.ok(modalCode.includes('data-testid="modal-manage-expenses-btn"'), 'Debe exponer el botón Gastos a la derecha del encabezado');
     assert.ok(modalCode.includes('Registrar gastos del stand'), 'Debe ofrecer CTA directo cuando el evento aún tiene 0 gastos');
 
-    // Las 4 tarjetas contables, barra 5x, ritmo diario, formas de pago, cortes y jornadas
+    // Las 4 tarjetas contables redistribuidas, barra de progreso, ritmo diario, recaudación autoritativa, cortes y jornadas
     assert.ok(modalCode.includes('Venta Acumulada'), 'Debe mostrar tarjeta Venta Acumulada');
     assert.ok(modalCode.includes('Gastos Operativos'), 'Debe mostrar tarjeta Gastos Operativos');
     assert.ok(modalCode.includes('Balance Pre-Prod'), 'Debe mostrar tarjeta Balance Pre-Prod');
-    assert.ok(modalCode.includes('Peso Arriendo (≤20%)'), 'Debe mostrar tarjeta Peso Arriendo (≤20%)');
-    assert.ok(modalCode.includes('Progreso Meta 20% (5x Arriendo):'), 'Debe mostrar barra de progreso hacia 5x arriendo');
-    assert.ok(modalCode.includes('Ritmo diario meta 20%:'), 'Debe mostrar cinta de ritmo diario requerido');
+    assert.ok(modalCode.includes('>Peso Arriendo<'), 'Debe mostrar tarjeta Peso Arriendo limpia sin (≤20%)');
+    assert.ok(modalCode.includes('Progreso Meta de Arriendo:'), 'Debe mostrar barra de progreso hacia meta de arriendo');
+    assert.ok(modalCode.includes('Ritmo diario requerido:'), 'Debe mostrar cinta de ritmo diario requerido');
     assert.ok(modalCode.includes('Recaudación:'), 'Debe mostrar resumen consolidado de formas de pago');
+    assert.ok(modalCode.includes('salesSummary?.paymentTotals'), 'Debe alimentar Recaudación desde salesSummary.paymentTotals autoritativo');
     assert.ok(modalCode.includes('Cortes de caja:'), 'Debe mostrar resumen de cortes de caja conciliados/automáticos');
     assert.ok(modalCode.includes('Movimientos por Jornada'), 'Debe mostrar Movimientos por Jornada');
     assert.ok(modalCode.includes('<EventDayCard'), 'Debe renderizar tarjetas diarias EventDayCard');

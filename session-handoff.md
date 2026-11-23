@@ -1,23 +1,24 @@
 # Session Handoff
 
 ## Current Objective
-- **Goal:** Completada y certificada **`feat-028`** (`sesion-041`): eliminado el límite de 50 transacciones al consultar las ventas de un evento (`limit = 5000` por defecto con tope `10000` / `'all'` en `getEventSalesList`), aislado el filtro histórico de retiros en stand a cobros liquidados `'[SALDO]'`, expuesto el resumen contable autoritativo `summary` (`totalTransactions`, `totalSold`, `paymentTotals`) en `saleKpiService.js` y `saleController.js`, y actualizado `viewEventSales` en `useEventsManager.js` para cargar el 100% de las ventas/jornadas y almacenar `eventSalesSummary`. Lista para ejecutarse a continuación **`feat-029`** (rediseño del encabezado del evento con Nombre y Ubicación como título, recaudación inferior exacta y vista completa por jornada).
-- **Current status:** `clean-state` (`WIP = 0`; `feat-000..028` en `done`; `feat-029` en `not-started`; `Overall: 100/100`).
-- **Branch / commit:** `main` (`feat-028` completada y certificada con `0 CRLF`).
+- **Goal:** Completada y certificada **`feat-029`** (`sesion-042`): rediseñado el encabezado de la tarjeta superior de `EventSalesModal.jsx` (`370L <= 380L`) para mostrar el Nombre y Ubicación del Evento como título principal con el botón `'Gastos'` a la derecha (eliminando por completo el título `'Radar Financiero Ferial (Regla del 20%)'`, las menciones al `'20%'` / `'≤20%'` y el badge `'FASE 2: GASTOS...'`), redistribuidas armónicamente las 4 tarjetas contables, la barra de progreso y la cinta de ritmo diario, conectada la fila inferior de `'Recaudación'` a `salesSummary.paymentTotals` autoritativo y `standCollectedPayments`, y habilitado el listado completo de todas las jornadas y todas las ventas de cada día en `EventSalesModal.jsx` y `EventDayCard.jsx` (`165L <= 180L`).
+- **Current status:** `clean-state` (`WIP = 0`; `feat-000..029` en `done`; `Overall: 100/100`).
+- **Branch / commit:** `main` (`feat-029` completada y certificada con `0 CRLF`).
 
 ## Completed This Session
-- [x] Implementado en `server/services/sales/saleKpiService.js` (`507L <= 520L`) el desbloqueo del límite por defecto (`limit = 5000`, tope `10000` / `'all'`), el aislamiento de retiros liquidados `'[SALDO]'` en consulta histórica de stand y el cálculo del bloque autoritativo `summary` (`totalTransactions`, `totalSold`, `paymentTotals`).
-- [x] Expuesto `summary` en `getEventSalesList` de `server/controllers/saleController.js` (`154L <= 160L`).
-- [x] Actualizado `viewEventSales` en `src/components/events/hooks/useEventsManager.js` (`225L <= 230L`) para consultar `?limit=5000`, drenar páginas adicionales si `pagination.hasNext` es `true` y guardar `eventSalesSummary`.
-- [x] Creada y verificada la suite `tests/events/event-full-jornadas-and-accurate-totals.test.js` (`3/3 PASS`, `61/61` junto con suites de jornada/inmutabilidad/mostrador, `265/265` unit tests PASS, `npm run harness:check` `HARNESS_PASS`).
+- [x] Rediseñado el encabezado superior de `src/components/events/modals/EventSalesModal.jsx` (`370L <= 380L`, `0` clases `amber-*`/`orange-*`) con Nombre y Ubicación del Evento como título principal y botón `'Gastos'` a la derecha, retirando `'Radar Financiero Ferial'`, `'20%'` / `'≤20%'` y el badge de fase (`'FASE 1/2/3...'`).
+- [x] Cableado `salesSummary={m.eventSalesSummary}` desde `src/components/EventsManagementView.jsx` (`219L`) hacia `EventSalesModal.jsx` para alimentar la fila inferior de `Recaudación` (`Efectivo`, `Tarjeta`, `Transferencia`) y el conteo total de transacciones sin depender de celdas recortadas.
+- [x] Actualizados `EventSalesModal.jsx` y `src/components/events/daily/EventDayCard.jsx` (`165L <= 180L`) para agrupar todas las jornadas por `sale.standCollectedAt || sale.createdAt` (preservando `shiftGuatemalaDateStr(rawDateStr, 1)` para ventas post-cierre), corregir el toggle de expansión/contracción del primer día y mostrar en cada jornada sus totales exactos y el 100% de sus ventas.
+- [x] Actualizadas y verificadas las suites `tests/events/events-clean-view-and-modal-radar.test.js` y `tests/events/event-full-jornadas-and-accurate-totals.test.js` (`65/65` junto con suites de jornada/inmutabilidad/cirugías, `265/265` unit tests PASS, `npm run harness:check` `HARNESS_PASS`).
 
 ## Blockers / Risks
-- Ninguno activo. Mantener en `feat-029` los techos estrictos auditados por `m4-closing-immutability-thumbnails.test.js`: `EventDayCard.jsx <= 180L` y `EventSalesModal.jsx <= 380L`.
+- Ninguno activo (`0` lectura de `.env`; `0` modificaciones a `prisma/schema.prisma`; `Overall: 100/100`).
 
 ## Files Touched
-- `server/services/sales/saleKpiService.js`
-- `server/controllers/saleController.js`
-- `src/components/events/hooks/useEventsManager.js`
+- `src/components/events/modals/EventSalesModal.jsx`
+- `src/components/events/daily/EventDayCard.jsx`
+- `src/components/EventsManagementView.jsx`
+- `tests/events/events-clean-view-and-modal-radar.test.js`
 - `tests/events/event-full-jornadas-and-accurate-totals.test.js`
 - `feature_list.json`
 - `sprint-contract.md`
@@ -25,4 +26,4 @@
 - `session-handoff.md`
 
 ## Recommended Next Step
-- Iniciar la ejecución de **`feat-029`** (`WIP = 1`) pasando su estado a `"in-progress"` y aplicando el rediseño del encabezado de `EventSalesModal.jsx`, la recaudación inferior exacta con `salesSummary` y el explorador completo de jornadas en `EventSalesModal.jsx` y `EventDayCard.jsx`.
+- El backlog actual (`feat-000..029`) está 100% completado y certificado (`WIP = 0`). Listo para recibir la siguiente solicitud funcional o desplegar a producción si el usuario lo indica.

@@ -881,7 +881,7 @@
       "area": "events-modal-header-redesign-and-daily-sales-view",
       "user_visible_behavior": "Dentro de un evento, la tarjeta superior muestra como título el nombre y ubicación del evento (sin el título 'Radar Financiero Ferial', sin lo del '20%' y sin el badge 'FASE 2: GASTOS...'), con espacio bien distribuido y datos de recaudación exactos en su parte inferior; debajo aparece la lista completa de todos los días (jornadas) con sus totales y desgloses por método de pago reales en el encabezado y todas las ventas del día al entrar en cada jornada.",
       "priority": "P0",
-      "status": "not-started",
+      "status": "done",
       "dependencies": [
         "feat-028"
       ],
@@ -900,7 +900,8 @@
         "node scripts/validate-harness.mjs --min-score 100",
         "npm run harness:check"
       ],
-      "notes": "Ejecutar bajo Modo Diario Ágil (WIP = 1). Guardarraíles estrictos: EventSalesModal.jsx <= 380L (y todos los hooks antes de if (!event) return null;), EventDayCard.jsx <= 180L, 0 clases amber-*/orange-* en EventSalesModal.jsx y EventsManagementView.jsx, preservar shiftGuatemalaDateStr(rawDateStr, 1) para ventas rollover post-cierre (feat-013) y conservar src/components/monitor/EventFinancialRadar.jsx en disco (surgery-053)."
+      "evidence": "node --test tests/events/event-full-jornadas-and-accurate-totals.test.js tests/events/events-clean-view-and-modal-radar.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js tests/adversarial/surgery-053-multi-event-radar-contracts.test.js tests/adversarial/surgery-058-accounting-transparency-and-breakdown.test.js tests/adversarial/surgery-065-events-compact-cards-and-back-navigation.test.js tests/sales/daily-shift-closing-rollover.test.js -> Exit code 0 (65/65 PASS across 28 suites in 335.85ms: EventSalesModal header redesigned with event.name + event.location as main title and Gastos button on the right, 0 references to 'Radar Financiero Ferial', '20%', '≤20%' or 'FASE 1/2/3' / 'SIN GASTOS REGISTRADOS', 4 balanced accounting cards + progress bar + daily run rate strip, authoritative Recaudación powered by salesSummary.paymentTotals + standCollectedPayments, full multi-day grouping by standCollectedAt||createdAt with working expand/collapse toggle on all days including day 1, EventDayCard 165L<=180L showing full day summary and 100% of day sales, EventSalesModal 370L<=380L, 0 amber/orange classes in EventSalesModal & EventsManagementView); npm run harness:check -> status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 34.26s (check-architecture PASS, validate-harness 100/100, 205 secrets OK, 293 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1575 modules PASS); bash ./init.sh -> Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS); 0 CRLF.",
+      "notes": "Modo Diario Ágil bajo WIP = 1 completado en sesion-042. Guardarraíles estrictos verificados: EventSalesModal.jsx 370L <= 380L (hooks antes de if (!event) return null;), EventDayCard.jsx 165L <= 180L, 0 clases amber-*/orange-* en EventSalesModal.jsx y EventsManagementView.jsx, preservado shiftGuatemalaDateStr(rawDateStr, 1) para ventas rollover post-cierre (feat-013) y conservado src/components/monitor/EventFinancialRadar.jsx en disco (surgery-053), 0 CRLF."
     }
   ]
 }
