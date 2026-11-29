@@ -967,7 +967,7 @@
       "area": "pos-pending-balance-stand-pickup-visibility",
       "user_visible_behavior": "Al seleccionar el stand 'Interfer' (o desde la vista de Vendedor de Redes) y abrir la pestaña '⏳ Con Saldo' en Nueva Venta, aparecen todos los pedidos de redes sociales con saldo pendiente para Interfer —incluyendo los de días anteriores y aquellos donde 'Interfer' se indicó en la dirección de entrega, notas, 'Punto de Venta' o 'Entrega en Stand'— permitiendo cobrar su saldo sin perder ningún pedido.",
       "priority": "P0",
-      "status": "not-started",
+      "status": "done",
       "dependencies": [
         "feat-031"
       ],
@@ -990,7 +990,7 @@
         "node scripts/validate-harness.mjs --min-score 100",
         "npm run harness:check"
       ],
-      "evidence": "",
+      "evidence": "node --test tests/sales/pending-balance-stand-pickup-visibility.test.js tests/sales/counter-sales-pending-balance-segregation.test.js tests/adversarial/surgery-056-permanent-pos-and-pickup-accounting.test.js tests/sales/daily-shift-closing-rollover.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js tests/events/event-full-jornadas-and-accurate-totals.test.js -> Exit code 0 (69/69 PASS across 21 suites in 466.86ms: extractStandSearchKeywords extracting 'interfer' from 'Feria Interfer 2026', buildUnassignedStandPickupBranches querying pickupEventId:null + balanceDue>0 matching stand keyword in deliveryAddress/notes/shippingCourier + PUNTO_VENTA/RETIRO_EVENTO/Stand, getEventSalesList preserving where.OR[0..2] and hydrating pickupEventId=eventId for unassigned stand pickups while including previous days' pending balanceDue>0 orders in evt-ventas-redes-online with isHistoricalPendingOnly:true, resolveRemoteStandPickup auto-linking stand in PUNTO_VENTA and free-shipping ENVIO_COURIER mentioning stand name, requireEventAccess & registerBalancePayment authorizing and linking stand pickup on balance collection, updateOrderDeliveryRecord & OrderDeliveryModal persisting pickupEventId on 'Entrega en Stand', saleKpiService.js 486L<=520L, saleController.js 154L<=160L, useRemoteSaleForm.js 327L<=350L); npm run harness:check -> status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 30.81s (check-architecture PASS, validate-harness 100/100, 206 secrets OK, 295 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1575 modules PASS); bash ./init.sh -> Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS); 0 CRLF.",
       "notes": "SEGURIDAD DE DATOS INNEGOCIABLE: 0 borrados y 0 modificaciones destructivas sobre ventas existentes. Guardarraíles estrictos de líneas y contratos: saleKpiService.js <= 520L (preservar where.OR[1] = { pickupEventId: eventId, balanceDue: { gt: 0 } } para surgery-056 4.2 y where.OR[2].balanceDue.lte === 0 para counter-sales-pending-balance-segregation 3.1), saleController.js <= 160L, useRemoteSaleForm.js <= 350L, useWebOrderImport.js <= 280L, 0 CRLF."
     }
   ]

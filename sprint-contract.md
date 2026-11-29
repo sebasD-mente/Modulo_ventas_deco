@@ -4,12 +4,10 @@ Este documento materializa la **Observabilidad de Proceso (Antes de Codificar)**
 
 ---
 
-## Estado Actual del Contrato (`WIP = 0` — `feat-032` Declarada para Próxima Sesión Limpia)
-- **Última tarea certificada:** `feat-031` (`done`, P0 — Separación Exacta de Jornadas Históricas Sábado 14 vs Domingo 15 en Cayalá y Guardarraíl Anti-Fusión de Días por Cierres Matutinos o Sobrescritos).
+## Estado Actual del Contrato (`WIP = 0` — `feat-032` Certificada en `done`)
+- **Última tarea certificada:** `feat-032` (`done`, P0 — Visibilidad Completa de Pedidos de Redes con Saldo en Stand `'Interfer'` y Canal Digital en la Pestaña `'⏳ Con Saldo'` de Nueva Venta).
 - **Tareas en ejecución (`WIP = 0`):**
-  - Ninguna activa en este turno (`feat-000..031` en `done`).
-- **Siguiente tarea lista para ejecutar en sesión limpia (`not-started`):**
-  - **`feat-032`** (P0): Visibilidad Completa de Pedidos de Redes con Saldo en Stand (`Interfer`) y Canal Digital en la Pestaña `'⏳ Con Saldo'` de Nueva Venta.
+  - Ninguna activa (`feat-000..032` en `done`).
 
 ---
 

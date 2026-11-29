@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { Truck, X, Loader2, CheckCircle2 } from 'lucide-react';
 
@@ -6,6 +6,8 @@ export default function OrderDeliveryModal({ sale, onClose, onSuccess }) {
   const { authFetch } = useAuth();
   const [courier, setCourier] = useState(sale?.shippingCourier || '');
   const [trackingNumber, setTrackingNumber] = useState(sale?.shippingTrackingNumber || '');
+  const [pickupEventId, setPickupEventId] = useState(sale?.pickupEventId || '');
+  const [availablePickupEvents, setAvailablePickupEvents] = useState([]);
   const [isDelivered, setIsDelivered] = useState(sale?.status === 'ENTREGADO');
   const [deliveryReceiptUrl, setDepositReceiptUrl] = useState('');
   const [deliveryNotes, setDeliveryNotes] = useState('');
@@ -14,7 +16,24 @@ export default function OrderDeliveryModal({ sale, onClose, onSuccess }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
 
+  useEffect(() => {
+    let active = true;
+    authFetch('/api/events?forPickup=true')
+      .then((res) => res.json())
+      .then((json) => {
+        if (!active || !json?.success || !Array.isArray(json.data)) return;
+        const stands = json.data.filter((e) => e.status !== 'ARCHIVADO' && e.id !== 'evt-ventas-redes-online');
+        setAvailablePickupEvents(stands);
+        if (stands.length > 0) {
+          setPickupEventId((prev) => (prev && stands.some((s) => s.id === prev) ? prev : stands[0].id));
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [authFetch]);
+
   if (!sale) return null;
+  const isStandCourier = /\bstand\b/i.test(String(courier || ''));
 
   const handleFileUpload = async (file) => {
     if (!file) return;
@@ -53,6 +72,8 @@ export default function OrderDeliveryModal({ sale, onClose, onSuccess }) {
         body: JSON.stringify({
           shippingCourier: courier,
           shippingTrackingNumber: trackingNumber,
+          pickupEventId: isStandCourier ? (pickupEventId || null) : undefined,
+          deliveryMethod: isStandCourier ? 'RETIRO_EVENTO' : undefined,
           isDelivered,
           deliveryReceiptUrl: deliveryReceiptUrl || null,
           deliveryNotes: deliveryNotes?.trim() || null,
@@ -133,6 +154,24 @@ export default function OrderDeliveryModal({ sale, onClose, onSuccess }) {
                 </button>
               ))}
             </div>
+            {isStandCourier && availablePickupEvents.length > 0 && (
+              <div className="mt-2.5">
+                <label className="block text-[11px] font-semibold text-neutral-400 mb-1">
+                  Stand Ferial de Retiro
+                </label>
+                <select
+                  value={pickupEventId}
+                  onChange={(e) => setPickupEventId(e.target.value)}
+                  className="w-full min-h-[44px] bg-black border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400 cursor-pointer"
+                >
+                  {availablePickupEvents.map((evt) => (
+                    <option key={evt.id} value={evt.id}>
+                      {evt.name} ({evt.location || 'Stand'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           <div>

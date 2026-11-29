@@ -3,6 +3,40 @@
  * frente a pedidos remotos con saldo pendiente de cobro/entrega.
  */
 
+const STAND_STOPWORDS = new Set([
+  'feria', 'stand', 'evento', 'centro', 'comercial', 'guatemala', 'zona',
+  'parque', 'industria', 'ciudad', 'plaza', 'deko', 'deco', 'vintage',
+]);
+const normStandText = (v) =>
+  String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/**
+ * Resuelve automáticamente el método de entrega y pickupEventId para pedidos de redes:
+ * - Conserva pickupEventId tanto en 'RETIRO_EVENTO' como en 'PUNTO_VENTA'.
+ * - Si el método quedó en 'ENVIO_COURIER' con flete Q0 y la dirección o notas mencionan
+ *   el nombre/ubicación de un stand activo (ej. "Interfer"), vincula el stand automáticamente.
+ */
+export function resolveRemoteStandPickup({
+  deliveryMethod, pickupEventId, eventId, availablePickupEvents = [], deliveryAddress = '', notes = '', shippingCost = 0,
+} = {}) {
+  const fallbackStandId =
+    pickupEventId || (eventId && eventId !== 'evt-ventas-redes-online' ? eventId : availablePickupEvents[0]?.id || null);
+  if (deliveryMethod === 'RETIRO_EVENTO' || deliveryMethod === 'PUNTO_VENTA') {
+    return { effectiveDeliveryMethod: deliveryMethod, effectivePickupEventId: fallbackStandId };
+  }
+  if (Number(shippingCost || 0) <= 0 && Array.isArray(availablePickupEvents) && availablePickupEvents.length > 0) {
+    const haystack = normStandText(`${deliveryAddress || ''} ${notes || ''}`);
+    if (haystack) {
+      const matched = availablePickupEvents.find((evt) => {
+        const tokens = normStandText(`${evt?.name || ''} ${evt?.location || ''}`).match(/[a-z0-9]{4,}/g) || [];
+        return tokens.some((t) => !STAND_STOPWORDS.has(t) && !/^\d+$/.test(t) && haystack.includes(t));
+      });
+      if (matched?.id) return { effectiveDeliveryMethod: 'RETIRO_EVENTO', effectivePickupEventId: matched.id };
+    }
+  }
+  return { effectiveDeliveryMethod: deliveryMethod, effectivePickupEventId: null };
+}
+
 export function isPhysicalStandEvent(eventId) {
   const normalized = typeof eventId === 'string' ? eventId.trim() : '';
   return Boolean(normalized && normalized !== 'evt-ventas-redes-online');
@@ -48,13 +82,17 @@ export function partitionEventSalesForPos({
   const pendingSales = list.filter((s) => {
     if (Number(s.balanceDue || 0) <= 0) return false;
     if (!isStandPos) return true;
-    return s.pickupEventId === eventId || s.eventId === eventId;
+    return (
+      s.pickupEventId === eventId ||
+      s.eventId === eventId ||
+      (!s.pickupEventId && s.orderType === 'REDES_PERSONALIZADO')
+    );
   });
 
   if (!isStandPos) {
     return {
       isStandPos: false,
-      defaultSales: list,
+      defaultSales: list.filter((s) => !s.isHistoricalPendingOnly),
       pendingSales,
     };
   }

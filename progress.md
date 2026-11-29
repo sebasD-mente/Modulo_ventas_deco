@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-29 13:24
-**Session ID:** sesion-045 (Despliegue a Producción de `feat-030` y `feat-031` [`13a25de`] + Diagnóstico en Solo-Lectura y Declaración de `feat-032`: Visibilidad Completa de Pedidos de Redes con Saldo en Stand `'Interfer'` y Canal Digital en `'⏳ Con Saldo'`)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..031` en `done`; `feat-032` en `not-started`)
+**Last Updated:** 2026-11-29 13:38
+**Session ID:** sesion-046 (Implementación y Certificación de `feat-032`: Visibilidad Completa de Pedidos de Redes con Saldo en Stand `'Interfer'` y Canal Digital en `'⏳ Con Saldo'`)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..032` en `done`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -136,12 +136,16 @@
   - Implementado `canDayClosingRolloverToNextDay` y pre-agrupación civil `rawSalesByDate` (`America/Guatemala`) en `src/components/events/modals/EventSalesModal.jsx` (`375L <= 380L`), impidiendo que un `CashClosing` matutino (`preClosingCount === 0`), minoritario (`preClosingCount < postClosingCount`), sobrescrito (`totalSalesCount >= rawDaySales.length` o `grossTotal >= rawDayTotal` por el antiguo `cashClosing.update`) o `AUTOMATICO_MEDIANOCHE` desplace toda la jornada del día `D` (ej. Sábado 14 de noviembre en Cayalá) hacia `D + 1` (Domingo 15 de noviembre), conservando las subcadenas requeridas por `daily-shift-closing-rollover.test.js` test 5.
   - Exportado `canDayClosingRolloverToNextDay` e integrado en `resolveStandShiftWindow` (`server/services/sales/saleKpiService.js`, `514L <= 520L`) y `runMidnightClosingAudit` (`server/services/sales/midnightClosingService.js`, `189L <= 200L`), garantizando que ni los KPIs diarios ni el cierre automático nocturno fusionen días históricos mientras el rollover legítimo `D -> D + 1` de ventas residuales post-cierre sigue operando al 100%.
   - Añadidas las pruebas de regresión del escenario Cayalá (`Q 6,409 + Q 6,500` separados en 2 jornadas independientes en vez de fusionarse en `Q 12,909`) en `tests/events/event-full-jornadas-and-accurate-totals.test.js` y `tests/sales/daily-shift-closing-rollover.test.js`, con **cero modificación ni riesgo sobre registros de ventas en PostgreSQL**.
+- [x] **Visibilidad Completa de Pedidos de Redes con Saldo en Stand (`'Interfer'`) y Canal Digital en la Pestaña `'⏳ Con Saldo'` de Nueva Venta `feat-032` (`69/69` `pending-balance-stand-pickup` + `counter-sales` + `surgery-056` + `daily-shift-closing` + `m4` + `event-full-jornadas` PASS, `265/265` unit tests PASS, `npm run harness:check` `HARNESS_PASS`, `bash ./init.sh` `100/100`)**:
+  - Creado `server/services/sales/standPickupFilterService.js` (`201L <= 240L`, Capa 3 `services`) con `extractStandSearchKeywords`, `buildUnassignedStandPickupBranches`, `matchesUnassignedStandPickup`, `resolveStandPickupContext`, `enrichStandSale` y `buildEventSalesSummary`, e integrado en `getEventSalesList` (`server/services/sales/saleKpiService.js`, `486L <= 520L`) preservando `where.OR[0..2]` intactos, añadiendo ramas para pedidos `REDES_PERSONALIZADO` con `balanceDue > 0` y `pickupEventId: null` que coincidan con el nombre/ubicación del stand (`'Interfer'` en `customer.deliveryAddress`, `notes` o `shippingCourier`) o con `deliveryMethod: 'PUNTO_VENTA' | 'RETIRO_EVENTO'` / `'Entrega en Stand'`, hidratando `pickupEventId = eventId`, e incluyendo `{ eventId, balanceDue: { gt: 0 } }` en `evt-ventas-redes-online` (`isHistoricalPendingOnly: true` para días previos).
+  - Ampliado `requireEventAccess` en `server/middleware/authMiddleware.js` para autorizar al `VENDEDOR` del stand a cobrar el saldo de pedidos `REDES_PERSONALIZADO` con `pickupEventId === null` (que `registerBalancePayment` vincula atómicamente a `assignedEventId`).
+  - Incorporado `resolveRemoteStandPickup` en `src/utils/counterSalesFilter.js` (Capa 1 `utils`) y conectado en `src/components/manual-sale/hooks/useRemoteSaleForm.js` (`327L <= 350L`) para conservar `pickupEventId` en `'RETIRO_EVENTO'` y `'PUNTO_VENTA'` y vincular automáticamente el stand cuando `customerData.deliveryAddress` o `remoteSaleNotes` mencione el nombre del stand con flete `Q0`; actualizados `src/components/orders/OrderDeliveryModal.jsx` (`268L <= 280L`), `server/services/sales/orderTrackingService.js` y `server/controllers/saleController.js` (`154L <= 160L`) para seleccionar y persistir `pickupEventId` al elegir `'Entrega en Stand'`, y creada la suite `tests/sales/pending-balance-stand-pickup-visibility.test.js` (`9/9 PASS`).
 
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..031` en `done`).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..032` en `done`).
 
 ### What's Next
-- **[ ] `feat-032` (`not-started`, P0)**: Visibilidad Completa de Pedidos de Redes con Saldo en Stand (`Interfer`) y Canal Digital en la Pestaña `'⏳ Con Saldo'` de Nueva Venta (`standPickupFilterService.js`, `saleKpiService.js`, `authMiddleware.js`, `counterSalesFilter.js`, `useRemoteSaleForm.js`, `OrderDeliveryModal.jsx` y `orderTrackingService.js`).
+- Backlog actual 100% completado (`feat-000..032` en `done`), listo para despliegue a producción o siguiente requerimiento del usuario.
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).

@@ -139,10 +139,10 @@ export async function getOrderTrackingList(req, res) {
 
 export async function updateOrderDelivery(req, res) {
   try {
-    const { shippingCourier, shippingTrackingNumber, isDelivered, deliveryReceiptUrl, deliveryNotes } = req.body;
+    const { shippingCourier, shippingTrackingNumber, pickupEventId, deliveryMethod, isDelivered, deliveryReceiptUrl, deliveryNotes } = req.body;
     const auditAction = isDelivered ? 'PEDIDO_ENTREGADO' : 'LOGISTICA_ACTUALIZADA';
     const updated = await updateOrderDeliveryRecord({
-      id: req.params.id, tenantId: req.tenantId,
+      id: req.params.id, tenantId: req.tenantId, pickupEventId, deliveryMethod,
       shippingCourier, shippingTrackingNumber, isDelivered, deliveryReceiptUrl, deliveryNotes, user: req.user, auditAction,
     });
     return res.status(200).json({ success: true, message: 'Logística de entrega actualizada exitosamente.', data: updated });

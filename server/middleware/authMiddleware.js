@@ -178,9 +178,17 @@ export async function requireEventAccess(req, res, next) {
       try {
         const sale = await prisma.sale.findFirst({
           where: { id: req.params.id, tenantId: req.tenantId },
-          select: { eventId: true, pickupEventId: true, sellerId: true },
+          select: { eventId: true, pickupEventId: true, sellerId: true, orderType: true },
         });
-        if (sale && (sale.eventId === req.user.assignedEventId || sale.pickupEventId === req.user.assignedEventId || sale.sellerId === req.user.id)) {
+        if (
+          sale &&
+          (
+            sale.eventId === req.user.assignedEventId ||
+            sale.pickupEventId === req.user.assignedEventId ||
+            sale.sellerId === req.user.id ||
+            (!sale.pickupEventId && sale.orderType === 'REDES_PERSONALIZADO')
+          )
+        ) {
           return next();
         }
       } catch (_) {}

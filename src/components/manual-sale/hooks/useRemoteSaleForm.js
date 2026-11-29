@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../../context/AuthContext';
+import { resolveRemoteStandPickup } from '../../../utils/counterSalesFilter';
 import confetti from 'canvas-confetti';
+
+export { resolveRemoteStandPickup };
 
 const GUATEMALA_DEPARTMENTS = [
   'Alta Verapaz', 'Baja Verapaz', 'Chimaltenango', 'Chiquimula', 'El Progreso', 'Escuintla', 'Guatemala', 'Huehuetenango',
@@ -194,14 +197,8 @@ export function useRemoteSaleForm({ eventId, onSaleRegistered, cart }) {
 
   // Despacho de la orden remota a POST /api/sales/remote
   const confirmRemoteSale = async () => {
-    if (cartItems.length === 0) {
-      setSubmitError('Debes agregar al menos un producto a la orden.');
-      return false;
-    }
-    if (Number(editionCost) < 0) {
-      setSubmitError('El costo de la edición no puede ser negativo.');
-      return false;
-    }
+    if (cartItems.length === 0) { setSubmitError('Debes agregar al menos un producto a la orden.'); return false; }
+    if (Number(editionCost) < 0) { setSubmitError('El costo de la edición no puede ser negativo.'); return false; }
     if (effectiveEditionCost > 0 && !editionDescription.trim()) {
       setSubmitError('Ingresa la descripción de la edición realizada (ej. letras o retoque aplicado).');
       return false;
@@ -215,11 +212,15 @@ export function useRemoteSaleForm({ eventId, onSaleRegistered, cart }) {
       setSubmitError('El teléfono de WhatsApp debe tener al menos 8 dígitos.');
       return false;
     }
-    if (deliveryMethod === 'ENVIO_COURIER' && (!customerData.deliveryAddress || customerData.deliveryAddress.trim().length < 5)) {
+    const { effectiveDeliveryMethod, effectivePickupEventId } = resolveRemoteStandPickup({
+      deliveryMethod, pickupEventId, eventId, availablePickupEvents,
+      deliveryAddress: customerData.deliveryAddress, notes: remoteSaleNotes, shippingCost: effectiveShippingCost,
+    });
+    if (effectiveDeliveryMethod === 'ENVIO_COURIER' && (!customerData.deliveryAddress || customerData.deliveryAddress.trim().length < 5)) {
       setSubmitError('Para envío por Courier se requiere una dirección de entrega completa (mínimo 5 caracteres).');
       return false;
     }
-    if (deliveryMethod === 'RETIRO_EVENTO' && !pickupEventId) {
+    if (effectiveDeliveryMethod === 'RETIRO_EVENTO' && !effectivePickupEventId) {
       setSubmitError('Debes seleccionar el evento ferial para retiro en stand.');
       return false;
     }
@@ -246,29 +247,19 @@ export function useRemoteSaleForm({ eventId, onSaleRegistered, cart }) {
       eventId: 'evt-ventas-redes-online',
       customerId: selectedCustomer?.id || null,
       customer: selectedCustomer?.id ? null : {
-        fullName: customerData.fullName.trim(),
-        phone: cleanPhone,
-        email: customerData.email?.trim() || null,
-        deliveryAddress: customerData.deliveryAddress?.trim() || null,
-        department: customerData.department?.trim() || null,
-        municipality: customerData.municipality?.trim() || null,
-        sourceChannel: customerData.sourceChannel || 'WHATSAPP',
+        fullName: customerData.fullName.trim(), phone: cleanPhone, email: customerData.email?.trim() || null,
+        deliveryAddress: customerData.deliveryAddress?.trim() || null, department: customerData.department?.trim() || null,
+        municipality: customerData.municipality?.trim() || null, sourceChannel: customerData.sourceChannel || 'WHATSAPP',
         notes: customerData.notes?.trim() || null,
       },
-      deliveryMethod,
-      shippingCost: effectiveShippingCost,
-      shippingCourier: deliveryMethod === 'ENVIO_COURIER' ? shippingCourier : null,
-      shippingTrackingNumber: deliveryMethod === 'ENVIO_COURIER' && shippingTrackingNumber ? shippingTrackingNumber : null,
-      pickupEventId: deliveryMethod === 'RETIRO_EVENTO' ? pickupEventId : null,
+      deliveryMethod: effectiveDeliveryMethod,
+      shippingCost: effectiveDeliveryMethod === 'ENVIO_COURIER' ? effectiveShippingCost : 0,
+      shippingCourier: effectiveDeliveryMethod === 'ENVIO_COURIER' ? shippingCourier : null,
+      shippingTrackingNumber: effectiveDeliveryMethod === 'ENVIO_COURIER' && shippingTrackingNumber ? shippingTrackingNumber : null,
+      pickupEventId: effectivePickupEventId,
       items: cartItems.map((it) => ({
-        productId: it.productId || null,
-        description: it.description,
-        quantity: it.quantity,
-        unitPrice: Number(it.unitPrice),
-        isCustom: Boolean(it.isCustom),
-        material: it.material || null,
-        customDimensions: it.customDimensions || null,
-        customImageUrl: it.customImageUrl || null,
+        productId: it.productId || null, description: it.description, quantity: it.quantity, unitPrice: Number(it.unitPrice),
+        isCustom: Boolean(it.isCustom), material: it.material || null, customDimensions: it.customDimensions || null, customImageUrl: it.customImageUrl || null,
       })),
       payments: isPendingPaymentOnly || numericDeposit === 0
         ? []
@@ -298,16 +289,9 @@ export function useRemoteSaleForm({ eventId, onSaleRegistered, cart }) {
       setShowShareModal(true);
       clearCart();
       clearSelectedCustomer();
-      setShippingCost(0);
-      setEditionDescription('');
-      setEditionCost('');
-      setLinkedWebOrder(null);
-      setIsPendingPaymentOnly(false);
-      setDepositInput('');
-      setDepositReference('');
-      setDepositReceiptUrl(null);
-      setReceiptUploadError(null);
-      setRemoteSaleNotes('');
+      setShippingCost(0); setEditionDescription(''); setEditionCost(''); setLinkedWebOrder(null);
+      setIsPendingPaymentOnly(false); setDepositInput(''); setDepositReference('');
+      setDepositReceiptUrl(null); setReceiptUploadError(null); setRemoteSaleNotes('');
       if (onSaleRegistered) onSaleRegistered(json.data);
       return json.data;
     } catch (err) {

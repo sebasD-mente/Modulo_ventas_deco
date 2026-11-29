@@ -116,6 +116,7 @@ export async function queryOrderTrackingList({ tenantId, paymentStatus, search, 
 
 export async function updateOrderDeliveryRecord({
   id, tenantId, shippingCourier, shippingTrackingNumber,
+  pickupEventId, deliveryMethod,
   isDelivered, deliveryReceiptUrl, deliveryNotes, user, auditAction,
 }) {
   const sale = await prisma.sale.findFirst({
@@ -139,6 +140,24 @@ export async function updateOrderDeliveryRecord({
   const updateData = {};
   if (shippingCourier !== undefined) updateData.shippingCourier = shippingCourier ? shippingCourier.trim() : null;
   if (shippingTrackingNumber !== undefined) updateData.shippingTrackingNumber = shippingTrackingNumber ? shippingTrackingNumber.trim() : null;
+  if (pickupEventId !== undefined) {
+    updateData.pickupEventId = pickupEventId ? String(pickupEventId).trim() : null;
+  } else if (/\bstand\b/i.test(String(shippingCourier || '')) && !sale.pickupEventId && prisma.event?.findFirst) {
+    try {
+      const activeStand = await prisma.event.findFirst({
+        where: { tenantId, status: 'ACTIVO', id: { not: 'evt-ventas-redes-online' } },
+        orderBy: { startDate: 'desc' },
+        select: { id: true },
+      });
+      if (activeStand?.id) {
+        updateData.pickupEventId = activeStand.id;
+        updateData.deliveryMethod = 'RETIRO_EVENTO';
+      }
+    } catch (_) {}
+  }
+  if (deliveryMethod && ['ENVIO_COURIER', 'RETIRO_EVENTO', 'PUNTO_VENTA'].includes(deliveryMethod)) {
+    updateData.deliveryMethod = deliveryMethod;
+  }
   if (isDelivered === true) {
     updateData.status = 'ENTREGADO';
   } else if (isDelivered === false && sale.status === 'ENTREGADO') {

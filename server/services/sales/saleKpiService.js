@@ -1,4 +1,9 @@
 import { prisma } from '../../config/prisma.js';
+import {
+  resolveStandPickupContext,
+  enrichStandSale,
+  buildEventSalesSummary,
+} from './standPickupFilterService.js';
 
 export { getMonitorDashboardMetrics } from './monitorKpiService.js';
 
@@ -337,49 +342,6 @@ export async function getEventKPIs(params, fallbackTenantId = null) {
   };
 }
 
-function enrichStandSale(s, { isStand, eventId, dayWindow, collectorBySaleId }) {
-  if (!isStand || Number(s.balanceDue || 0) > 0) return s;
-  const shiftMeta = dayWindow ? {
-    effectiveShiftDate: dayWindow.effectiveShiftDate,
-    isEditableInOpenShift: Boolean(dayWindow.isOpenShift && s.eventId === eventId),
-    isPostClosingRollover: Boolean(
-      dayWindow.isPostClosingRolloverWindow ||
-      (s.createdAt && getGuatemalaDayRange(s.createdAt).targetDate < dayWindow.effectiveShiftDate)
-    ),
-  } : {};
-  if (s.eventId === eventId || s.pickupEventId !== eventId) return dayWindow ? { ...s, ...shiftMeta } : s;
-
-  const allSaldo = (s.payments || []).filter((p) => String(p.reference || '').includes('[SALDO]'));
-  const daySaldo = dayWindow
-    ? allSaldo.filter((p) => { const ms = p.createdAt ? new Date(p.createdAt).getTime() : NaN; return !Number.isNaN(ms) && ms >= dayWindow.fromMs && ms <= dayWindow.toMs; })
-    : allSaldo;
-  const effectivePayments = daySaldo.length > 0 ? daySaldo : allSaldo;
-  const standCollectedAmount = Number(effectivePayments.reduce((acc, p) => acc + Number(p.amount || 0), 0).toFixed(2));
-  const latestMs = effectivePayments.reduce((mx, p) => { const ms = p.createdAt ? new Date(p.createdAt).getTime() : 0; return ms > mx ? ms : mx; }, 0);
-  return {
-    ...s, ...shiftMeta, standCollectedAmount,
-    standCollectedAt: latestMs > 0 ? new Date(latestMs).toISOString() : (s.updatedAt || s.createdAt),
-    standCollectedPayments: effectivePayments,
-    balanceCollectedById: collectorBySaleId?.get(s.id) || s.balanceCollectedById || null,
-  };
-}
-
-function buildEventSalesSummary(salesList, { isStand, eventId }) {
-  const paymentTotals = { EFECTIVO: 0, TARJETA: 0, TRANSFERENCIA: 0, OTRO: 0 };
-  let totalTransactions = 0, totalSold = 0;
-  for (const s of salesList || []) {
-    if (s.status === 'ANULADA') continue;
-    if (isStand && s.eventId !== eventId && Number(s.balanceDue || 0) > 0) continue;
-    totalTransactions += 1;
-    totalSold = Number((totalSold + Number(s.standCollectedAmount ?? s.totalAmount ?? 0)).toFixed(2));
-    for (const p of (s.standCollectedPayments || s.payments || [])) {
-      const key = Object.prototype.hasOwnProperty.call(paymentTotals, p.method) ? p.method : 'OTRO';
-      paymentTotals[key] = Number((paymentTotals[key] + Number(p.amount || 0)).toFixed(2));
-    }
-  }
-  return { totalTransactions, totalSold, paymentTotals };
-}
-
 /**
  * Lista las ventas de un evento con paginación alta por defecto y resumen contable autoritativo
  */
@@ -397,7 +359,11 @@ export async function getEventSalesList({ tenantId, eventId, date = null, month 
 
   let dayWindow = null;
   if (date) {
-    dayWindow = await resolveStandShiftWindow({ tenantId, eventId, date, forClosing: false, now });
+    const [resolvedWindow, pickupCtx] = await Promise.all([
+      resolveStandShiftWindow({ tenantId, eventId, date, forClosing: false, now }),
+      isStand ? resolveStandPickupContext({ tenantId, eventId }) : Promise.resolve(null),
+    ]);
+    dayWindow = resolvedWindow;
     if (dayWindow) {
       if (isStand) {
         where.OR = [
@@ -416,10 +382,14 @@ export async function getEventSalesList({ tenantId, eventId, date = null, month 
               },
             },
           },
+          // 4. Pedidos de redes con saldo pendiente y pickupEventId en null cuya dirección/notas/modalidad apuntan a este stand
+          ...(pickupCtx?.unassignedBranches || []),
         ];
       } else {
-        where.eventId = eventId;
-        where.createdAt = dayWindow.createdAtFilter;
+        where.OR = [
+          { eventId, createdAt: dayWindow.createdAtFilter },
+          { eventId, balanceDue: { gt: 0 } },
+        ];
       }
     }
   } else if (month) {
@@ -484,8 +454,10 @@ export async function getEventSalesList({ tenantId, eventId, date = null, month 
       } catch (_) {}
     }
 
-    sales = sales.map((s) => enrichStandSale(s, { isStand, eventId, dayWindow, collectorBySaleId }));
+    sales = sales.map((s) => enrichStandSale(s, { isStand, eventId, dayWindow, collectorBySaleId, getGuatemalaDayRange }));
     sales.sort((a, b) => new Date(b.standCollectedAt || b.createdAt).getTime() - new Date(a.standCollectedAt || a.createdAt).getTime());
+  } else if (dayWindow && sales.length > 0) {
+    sales = sales.map((s) => enrichStandSale(s, { isStand: false, eventId, dayWindow, collectorBySaleId, getGuatemalaDayRange }));
   }
 
   let summarySource = sales;
@@ -494,7 +466,7 @@ export async function getEventSalesList({ tenantId, eventId, date = null, month 
       const allMatching = await prisma.sale.findMany({ where, include: { payments: true } });
       if (Array.isArray(allMatching) && allMatching.length > sales.length) {
         summarySource = isStand
-          ? allMatching.map((s) => enrichStandSale(s, { isStand, eventId, dayWindow, collectorBySaleId }))
+          ? allMatching.map((s) => enrichStandSale(s, { isStand, eventId, dayWindow, collectorBySaleId, getGuatemalaDayRange }))
           : allMatching;
       }
     } catch (_) {}
