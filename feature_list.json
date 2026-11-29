@@ -959,6 +959,39 @@
       ],
       "evidence": "node --test tests/events/event-full-jornadas-and-accurate-totals.test.js tests/sales/daily-shift-closing-rollover.test.js tests/events/events-clean-view-and-modal-radar.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js tests/adversarial/surgery-053-multi-event-radar-contracts.test.js tests/adversarial/surgery-058-accounting-transparency-and-breakdown.test.js tests/adversarial/surgery-065-events-compact-cards-and-back-navigation.test.js -> Exit code 0 (67/67 PASS across 28 suites in 341.18ms: canDayClosingRolloverToNextDay prevents morning/overwritten/AUTOMATICO_MEDIANOCHE closings from shifting Saturday Nov 14 Q 6,409 into Sunday Nov 15 Q 6,500 in Cayalá, preserving 2 separate jornadas 2026-11-14 and 2026-11-15 with exact individual totals instead of merging into Q 12,909, while legitimate post-closing straggler sale D->D+1 rollover passes 100%, EventSalesModal.jsx 375L<=380L, saleKpiService.js 514L<=520L, midnightClosingService.js 189L<=200L); npm run harness:check -> status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 34.32s (check-architecture PASS, validate-harness 100/100, 205 secrets OK, 293 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1575 modules PASS); bash ./init.sh -> Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS); 0 CRLF.",
       "notes": "Modo Diario Ágil bajo WIP = 1 completado en sesion-044. SEGURIDAD DE DATOS CUMPLIDA AL 100%: 0 borrados, 0 updates destructivos sobre Sale, SaleItem o SalePayment, y 0 cambios a prisma/schema.prisma. EventSalesModal.jsx 375L <= 380L, saleKpiService.js 514L <= 520L, midnightClosingService.js 189L <= 200L, 0 CRLF."
+    },
+    {
+      "id": "feat-032",
+      "name": "Visibilidad Completa de Pedidos de Redes con Saldo en Stand ('Interfer') y Canal Digital en la Pestaña '⏳ Con Saldo' de Nueva Venta",
+      "description": "Garantizar que todos los pedidos tomados en redes sociales con saldo pendiente (balanceDue > 0) y ubicación de entrega en un stand ferial (ej. 'Interfer') aparezcan en la pestaña '⏳ Con Saldo' de Nueva Venta, tanto cuando tenían pickupEventId asignado como cuando la ubicación 'Interfer' se registró en dirección/notas/logística o bajo modalidad 'Punto de Venta' / 'Entrega en Stand' (quedando pickupEventId en null), así como en la vista de VENDEDOR_REDES sin filtrar por fecha de hoy, con CERO riesgo sobre datos de ventas: (1) Backend (server/services/sales/standPickupFilterService.js nuevo helper Capa 3 + server/services/sales/saleKpiService.js <= 520L + server/middleware/authMiddleware.js): en getEventSalesList cuando date está presente y isStand === true, conservar intactas las ramas where.OR[0], where.OR[1] ({ pickupEventId: eventId, balanceDue: { gt: 0 } }) y where.OR[2] ({ pickupEventId: eventId, balanceDue: { lte: 0 }, payments: ... }), y añadir ramas adicionales en where.OR para incluir pedidos con { pickupEventId: null, orderType: 'REDES_PERSONALIZADO', balanceDue: { gt: 0 } } que coincidan con el nombre/ubicación del stand activo (ej. 'Interfer' en customer.deliveryAddress, notes o shippingCourier) o tengan deliveryMethod en ['RETIRO_EVENTO', 'PUNTO_VENTA'] / shippingCourier 'Entrega en Stand', hidratando pickupEventId = s.pickupEventId || eventId en los resultados; cuando isStand === false (evt-ventas-redes-online), usar where.OR = [{ eventId, createdAt: dayWindow.createdAtFilter }, { eventId, balanceDue: { gt: 0 } }] para no ocultar pedidos con saldo de días anteriores; y en requireEventAccess (authMiddleware.js) autorizar al VENDEDOR del stand a cobrar el saldo de pedidos REDES_PERSONALIZADO con pickupEventId === null (que registerBalancePayment ya vincula automáticamente a assignedEventId); (2) Frontend Filtro y Formulario de Redes (src/utils/counterSalesFilter.js, src/components/manual-sale/hooks/useRemoteSaleForm.js <= 350L, src/components/orders/OrderDeliveryModal.jsx <= 260L, server/services/sales/orderTrackingService.js y server/controllers/saleController.js <= 160L): en partitionEventSalesForPos (counterSalesFilter.js) permitir en pendingSales de un stand órdenes con balanceDue > 0 cuyo pickupEventId sea eventId o null (rechazando estrictamente órdenes con pickupEventId de otro stand distinto); en useRemoteSaleForm.js conservar/resolver automáticamente pickupEventId tanto en 'RETIRO_EVENTO' como en 'PUNTO_VENTA' o cuando customerData.deliveryAddress / remoteSaleNotes mencione el nombre de un stand activo de availablePickupEvents (ej. 'Interfer'); y en OrderDeliveryModal.jsx + updateOrderDeliveryRecord permitir asignar o cambiar el stand de retiro (pickupEventId) al elegir 'Entrega en Stand'; y (3) Crear la suite tests/sales/pending-balance-stand-pickup-visibility.test.js verificando todos los casos sin regresiones.",
+      "area": "pos-pending-balance-stand-pickup-visibility",
+      "user_visible_behavior": "Al seleccionar el stand 'Interfer' (o desde la vista de Vendedor de Redes) y abrir la pestaña '⏳ Con Saldo' en Nueva Venta, aparecen todos los pedidos de redes sociales con saldo pendiente para Interfer —incluyendo los de días anteriores y aquellos donde 'Interfer' se indicó en la dirección de entrega, notas, 'Punto de Venta' o 'Entrega en Stand'— permitiendo cobrar su saldo sin perder ningún pedido.",
+      "priority": "P0",
+      "status": "not-started",
+      "dependencies": [
+        "feat-031"
+      ],
+      "required_files": [
+        "server/services/sales/standPickupFilterService.js",
+        "server/services/sales/saleKpiService.js",
+        "server/middleware/authMiddleware.js",
+        "server/services/sales/orderTrackingService.js",
+        "server/controllers/saleController.js",
+        "src/utils/counterSalesFilter.js",
+        "src/components/manual-sale/hooks/useRemoteSaleForm.js",
+        "src/components/orders/OrderDeliveryModal.jsx",
+        "tests/sales/pending-balance-stand-pickup-visibility.test.js"
+      ],
+      "verification": [
+        "node --test tests/sales/pending-balance-stand-pickup-visibility.test.js tests/sales/counter-sales-pending-balance-segregation.test.js tests/adversarial/surgery-056-permanent-pos-and-pickup-accounting.test.js tests/sales/daily-shift-closing-rollover.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js",
+        "npm run test:unit",
+        "bash ./init.sh",
+        "bash scripts/check-architecture.sh",
+        "node scripts/validate-harness.mjs --min-score 100",
+        "npm run harness:check"
+      ],
+      "evidence": "",
+      "notes": "SEGURIDAD DE DATOS INNEGOCIABLE: 0 borrados y 0 modificaciones destructivas sobre ventas existentes. Guardarraíles estrictos de líneas y contratos: saleKpiService.js <= 520L (preservar where.OR[1] = { pickupEventId: eventId, balanceDue: { gt: 0 } } para surgery-056 4.2 y where.OR[2].balanceDue.lte === 0 para counter-sales-pending-balance-segregation 3.1), saleController.js <= 160L, useRemoteSaleForm.js <= 350L, useWebOrderImport.js <= 280L, 0 CRLF."
     }
   ]
 }

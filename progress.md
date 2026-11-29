@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-23 08:07
-**Session ID:** sesion-044 (Implementación y Certificación de `feat-031`: Separación Exacta de Jornadas Sábado 14 vs Domingo 15 en Cayalá y Guardarraíl Anti-Fusión de Días por Cierres Matutinos o Sobrescritos)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..031` en `done`)
+**Last Updated:** 2026-11-29 13:24
+**Session ID:** sesion-045 (Despliegue a Producción de `feat-030` y `feat-031` [`13a25de`] + Diagnóstico en Solo-Lectura y Declaración de `feat-032`: Visibilidad Completa de Pedidos de Redes con Saldo en Stand `'Interfer'` y Canal Digital en `'⏳ Con Saldo'`)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..031` en `done`; `feat-032` en `not-started`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -141,7 +141,7 @@
 - Ninguna tarea en ejecución (`WIP = 0`; `feat-000..031` en `done`).
 
 ### What's Next
-- Todas las tareas en `feature_list.json` (`feat-000..031`) se encuentran completadas y certificadas (`done`).
+- **[ ] `feat-032` (`not-started`, P0)**: Visibilidad Completa de Pedidos de Redes con Saldo en Stand (`Interfer`) y Canal Digital en la Pestaña `'⏳ Con Saldo'` de Nueva Venta (`standPickupFilterService.js`, `saleKpiService.js`, `authMiddleware.js`, `counterSalesFilter.js`, `useRemoteSaleForm.js`, `OrderDeliveryModal.jsx` y `orderTrackingService.js`).
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).

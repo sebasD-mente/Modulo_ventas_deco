@@ -4,59 +4,75 @@ Este documento materializa la **Observabilidad de Proceso (Antes de Codificar)**
 
 ---
 
-## Estado Actual del Contrato (`WIP = 0` — `feat-031` Completada y Certificada)
+## Estado Actual del Contrato (`WIP = 0` — `feat-032` Declarada para Próxima Sesión Limpia)
 - **Última tarea certificada:** `feat-031` (`done`, P0 — Separación Exacta de Jornadas Históricas Sábado 14 vs Domingo 15 en Cayalá y Guardarraíl Anti-Fusión de Días por Cierres Matutinos o Sobrescritos).
 - **Tareas en ejecución (`WIP = 0`):**
-  - Ninguna activa (`feat-000..031` en `done`).
-- **Exclusiones explícitas cumplidas (`Out of Scope`):**
-  - `0` ejecuciones de `DELETE`, `UPDATE` o mutación sobre `Sale`, `SaleItem`, `SalePayment` o `CashClosing` en la base de datos.
-  - `0` alteraciones a `prisma/schema.prisma`.
+  - Ninguna activa en este turno (`feat-000..031` en `done`).
+- **Siguiente tarea lista para ejecutar en sesión limpia (`not-started`):**
+  - **`feat-032`** (P0): Visibilidad Completa de Pedidos de Redes con Saldo en Stand (`Interfer`) y Canal Digital en la Pestaña `'⏳ Con Saldo'` de Nueva Venta.
 
 ---
 
-## Especificación Ejecutable para la Próxima Sesión Limpia (`feat-031`)
+## Especificación Ejecutable para la Próxima Sesión Limpia (`feat-032`)
 
 ### 1. Diagnóstico Forense de Causa Raíz (Verificado en Solo-Lectura)
-- **Qué ocurrió en Cayalá (Sábado 14 y Domingo 15 de noviembre)**:
-  1. Todas las ventas del sábado 14 de noviembre (`2026-11-14`) y del domingo 15 de noviembre (`2026-11-15`) existen intactas en la tabla `sales` con sus fechas y horas `createdAt` reales. **Ninguna venta se perdió ni se alteró en PostgreSQL.**
-  2. Sin embargo, el registro de `CashClosing` asociado al sábado `2026-11-14` quedó con un `closingDate` temprano (de la mañana del sábado, ya sea por cerrar la caja pendiente de la noche anterior al iniciar el sábado o porque antes de `feat-013` el `prisma.cashClosing.update` nocturno actualizaba los montos `grossTotal` / `totalSalesCount` pero **no** actualizaba `closingDate`).
-  3. En `src/components/events/modals/EventSalesModal.jsx` (líneas 80-93), la condición actual:
+1. **En el canal digital (`evt-ventas-redes-online`, vista de `VENDEDOR_REDES`), `getEventSalesList` filtraba `⏳ Con Saldo` únicamente por la fecha de HOY**:
+   - En `server/services/sales/saleKpiService.js` (líneas 429-432), cuando `isStand === false` (`eventId === 'evt-ventas-redes-online'`) y `RecentSalesList.jsx` consulta `/api/sales/events/evt-ventas-redes-online?date=${todayStr}`, el backend ejecutaba:
      ```js
-     const isPostClosingRollover = Boolean(
-       dayClosing?.closingDate &&
-       (sale.standCollectedAt
-         ? new Date(sale.standCollectedAt).getTime() > new Date(dayClosing.closingDate).getTime()
-         : (sale.createdAt && new Date(sale.createdAt).getTime() > new Date(dayClosing.closingDate).getTime()))
-     );
-     const dateStr = isPostClosingRollover ? shiftGuatemalaDateStr(rawDateStr, 1) : rawDateStr;
+     where.eventId = eventId;
+     where.createdAt = dayWindow.createdAtFilter; // <-- ¡SOLO HOY!
      ```
-     evaluó `sale.createdAt > dayClosing.closingDate` como `true` para **el 100% de las ventas del sábado 14 de noviembre**, desplazándolas todas con `shiftGuatemalaDateStr('2026-11-14', 1)` hacia el **`2026-11-15` (Domingo 15 de noviembre)**.
-  4. Como consecuencia, el mapa `groups` dejó al `2026-11-14` sin ventas (ocultando la tarjeta del sábado 14) y sumó las ventas del sábado 14 + domingo 15 en una sola tarjeta del domingo 15 (`Q 12,909.00`).
-
-### 2. Solución de Ingeniería Cero-Riesgo (`feat-031`)
-1. **Guardarraíl de Elegibilidad de Rollover en `src/components/events/modals/EventSalesModal.jsx` (`<= 380` líneas)**:
-   - Pre-agrupar o contabilizar primero las ventas por su fecha civil real en `America/Guatemala` (`rawDateStr = getGuatemalaDateStr(sale.standCollectedAt || sale.createdAt)`).
-   - Un cierre `dayClosing = closingByDate.get(rawDateStr)` **solo** puede activar `isPostClosingRollover` (`D -> D + 1`) si cumple simultáneamente:
-     - `dayClosing?.closingDate` existe y `dayClosing.closingType !== 'AUTOMATICO_MEDIANOCHE'`.
-     - **Existen ventas del día `D` previas o iguales al cierre (`preClosingCount > 0`)**: un cierre con `closingDate` anterior a la primera venta del día `D` (cierre matutino) jamás puede vaciar el día `D` enviándolo a `D + 1`.
-     - **Las ventas previas al cierre representan la jornada principal (`preClosingCount >= postClosingCount`)**: el rollover post-cierre es exclusivamente para ventas residuales de último minuto tras cerrar la jornada, nunca para desplazar la mayoría de las ventas de un día.
-     - **El cierre no incluye ya todas las ventas del día (`!(Number(dayClosing.totalSalesCount || 0) >= rawDaySales.length)`)**: si `dayClosing.totalSalesCount` ya contabilizó todas las ventas del día `D` (por el antiguo `cashClosing.update` que actualizaba `totalSalesCount` y `grossTotal` sin actualizar `closingDate`), ninguna venta de `D` es post-cierre.
-   - **Importante (Contrato de Test 5 en `daily-shift-closing-rollover.test.js`)**: conservar literalmente en `EventSalesModal.jsx` las expresiones `shiftGuatemalaDateStr(rawDateStr, 1)` y `new Date(sale.createdAt).getTime() > new Date(dayClosing.closingDate).getTime()`.
-2. **Paridad de Guardarraíl en Backend (`server/services/sales/saleKpiService.js <= 520L` y `server/services/sales/midnightClosingService.js`)**:
-   - En `resolveStandShiftWindow` (`saleKpiService.js`) y en `runMidnightClosingAudit` (`midnightClosingService.js`), verificar igualmente que un cierre de `D - 1` (o de `D`) solo arrastre ventas post-cierre hacia la jornada siguiente cuando dicho cierre sea un corte válido posterior a ventas reales de su jornada y no haya consolidado ya el 100% de las ventas del día.
-3. **Pruebas Unitarias y de Regresión (`tests/events/event-full-jornadas-and-accurate-totals.test.js` y `tests/sales/daily-shift-closing-rollover.test.js`)**:
-   - Añadir un caso de prueba que reproduzca exactamente el escenario de Cayalá (Sábado `2026-11-14` y Domingo `2026-11-15` cuya suma combinada es `Q 12,909.00`, con un `CashClosing` en `2026-11-14` con hora matutina `08:30 CST` o con `totalSalesCount` actualizado por el cierre nocturno pero `closingDate` matutino) y verifique que:
-     - Aparecen **2 jornadas independientes**: `2026-11-14` (Sábado 14 de noviembre) y `2026-11-15` (Domingo 15 de noviembre).
-     - Cada jornada muestra exactamente sus propias ventas y su propio total diario sin mezclarse.
-     - El traspaso legítimo `D -> D + 1` de una venta de último minuto posterior al cierre vespertino (`tests/sales/daily-shift-closing-rollover.test.js`) continúa pasando al 100%.
+   - Esto descartaba todos los pedidos de redes con `balanceDue > 0` registrados ayer o en días previos, mostrando únicamente el pedido recién subido hoy.
+2. **Al tomar pedidos de redes con ubicación de entrega `Interfer`, tres flujos dejaban `pickupEventId = null` en la base de datos**:
+   - **A) Botón `'Punto de Venta'` (`PUNTO_VENTA`) vs `'Retiro en Stand'` (`RETIRO_EVENTO`)**: en `src/components/manual-sale/hooks/useRemoteSaleForm.js` (línea 262), `pickupEventId: deliveryMethod === 'RETIRO_EVENTO' ? pickupEventId : null` borraba `pickupEventId` a `null` si el vendedor tocaba `'Punto de Venta'`.
+   - **B) `'Interfer'` escrito en `Dirección de Entrega` (`customerData.deliveryAddress`) o en notas con `'Envío por Courier'` (flete Q0) por defecto o al importar Pedido Web**: el formulario inicia en `'ENVIO_COURIER'`; si el vendedor escribe `"Interfer"` en Dirección de Entrega o Notas sin cambiar el selector inferior a `'Retiro en Stand'`, la venta se guarda con `pickupEventId: null` y dirección/nota `"Interfer"`.
+   - **C) Botón `'Entrega en Stand'` en `Seguimiento -> Guía / Despacho` (`OrderDeliveryModal.jsx`)**: solo guardaba el string `"Entrega en Stand"` en `shippingCourier`, sin asignar `pickupEventId` al stand `Interfer`.
+3. **Cuando el stand `Interfer` (`isStand === true`) está seleccionado, `getEventSalesList` y `counterSalesFilter.js` exigían `pickupEventId === eventId` de forma rígida**:
+   - En `saleKpiService.js` (línea 416), la rama 2 de `where.OR` solo buscaba `{ pickupEventId: eventId, balanceDue: { gt: 0 } }`, ignorando los pedidos con `balanceDue > 0` y `pickupEventId: null` cuya dirección (`customer.deliveryAddress`), notas (`notes`) o modalidad (`shippingCourier` / `PUNTO_VENTA`) indican entrega en `Interfer`.
 
 ---
 
-## Guardarraíles Innegociables y Seguridad de Datos
-- **CERO RIESGO PARA DATOS DE VENTAS**: Prohibido borrar, truncar o alterar registros de `Sale`, `SaleItem` o `SalePayment`, y prohibido modificar `prisma/schema.prisma`.
+### 2. Solución de Ingeniería Cero-Riesgo (`feat-032`)
+
+1. **Helper Modular Capa 3 `server/services/sales/standPickupFilterService.js` + Integración en `server/services/sales/saleKpiService.js` (`<= 520` líneas)**:
+   - Crear `server/services/sales/standPickupFilterService.js` (Capa 3 `services`, importando solo `prisma` si es necesario) con:
+     - `extractStandSearchKeywords(event)`: extrae palabras clave distintivas (`>= 4` letras, sin acentos, excluyendo palabras genéricas como `'feria'`, `'stand'`, `'evento'`, `'centro'`, `'comercial'`, `'guatemala'`, `'zona'`, `'ventas'`, `'redes'`, `'linea'`, `'online'`) a partir de `event.name` y `event.location` (p. ej. para `"Feria Interfer"` o `"Interfer Zona 8"` extrae `['interfer']`).
+     - `buildUnassignedStandPickupBranches(standKeywords)`: construye cláusulas Prisma para pedidos `{ pickupEventId: null, orderType: 'REDES_PERSONALIZADO', balanceDue: { gt: 0 } }` que coincidan por palabra clave del stand en `customer.deliveryAddress`, `notes` o `shippingCourier`, o que tengan `deliveryMethod: { in: ['RETIRO_EVENTO', 'PUNTO_VENTA'] }` / `shippingCourier: { contains: 'Stand', mode: 'insensitive' }`.
+   - En `getEventSalesList` (`server/services/sales/saleKpiService.js <= 520L`):
+     - **Cuando `date` está presente y `isStand === true`**:
+       - **MANTENER INTACTOS los índices `0`, `1` y `2` de `where.OR`**:
+         - `where.OR[0]`: `{ eventId, createdAt: dayWindow.createdAtFilter }`
+         - `where.OR[1]`: `{ pickupEventId: eventId, balanceDue: { gt: 0 } }` (contrato de `surgery-056` test `4.2`)
+         - `where.OR[2]`: `{ pickupEventId: eventId, balanceDue: { lte: 0 }, payments: { some: { reference: { contains: '[SALDO]' }, createdAt: dayWindow.createdAtFilter } } }` (contrato de `counter-sales-pending-balance-segregation.test.js` test `3.1`)
+       - Añadir a partir de `where.OR[3]` las ramas de `buildUnassignedStandPickupBranches(standKeywords)`.
+       - En `enrichStandSale` (o al mapear `sales`), si una venta con ` Number(s.balanceDue || 0) > 0` tiene `!s.pickupEventId` y estamos en `isStand`, hidratar `pickupEventId: eventId` en el objeto retornado para que el frontend la asocie limpiamente al stand activo.
+     - **Cuando `date` está presente y `isStand === false` (`evt-ventas-redes-online`)**:
+       - Usar `where.OR = [{ eventId, createdAt: dayWindow.createdAtFilter }, { eventId, balanceDue: { gt: 0 } }]` para que la pestaña `'⏳ Con Saldo'` del Vendedor de Redes muestre todos los pedidos con saldo pendiente sin importar en qué fecha fueron creados.
+2. **Autorización de Cobro de Saldo en Stand para Pedidos con `pickupEventId: null` (`server/middleware/authMiddleware.js`)**:
+   - En `requireEventAccess` (`server/middleware/authMiddleware.js`), ampliar la consulta `prisma.sale.findFirst` para seleccionar `{ eventId: true, pickupEventId: true, sellerId: true, orderType: true }` y permitir el paso cuando `(!sale.pickupEventId && sale.orderType === 'REDES_PERSONALIZADO')`, de modo que el vendedor del stand (`VENDEDOR`) pueda cobrar el saldo en `POST /api/sales/:id/balance-payment` (donde `registerBalancePayment` ya asigna automáticamente `pickupEventId: assignedEventId`).
+3. **Filtro Frontend, Auto-Detección de Stand en Formulario de Redes y Selector de Stand en Seguimiento**:
+   - En `src/utils/counterSalesFilter.js` (`partitionEventSalesForPos`):
+     - Para `pendingSales` cuando `isStandPos === true`: aceptar órdenes con `Number(s.balanceDue || 0) > 0` cuando `s.pickupEventId === eventId || s.eventId === eventId || (!s.pickupEventId && s.orderType === 'REDES_PERSONALIZADO')`, manteniendo el rechazo estricto de órdenes que tengan `s.pickupEventId` apuntando a **otro** stand distinto (`VENT-0005` en `evt-feria-miraflores`).
+     - Cuando `isStandPos === false` (`evt-ventas-redes-online`): en `defaultSales`, si la venta tiene `Number(s.balanceDue || 0) > 0` y una bandera o fecha de un día anterior fuera de la jornada actual (`s.isHistoricalPendingOnly`), mantenerla en `pendingSales` sin inflar `"Ventas de Hoy"`, preservando intacto el test `1.4` de `counter-sales-pending-balance-segregation.test.js`.
+   - En `src/components/manual-sale/hooks/useRemoteSaleForm.js` (`<= 350` líneas):
+     - Resolver `resolvedPickupEventId`: si `deliveryMethod === 'RETIRO_EVENTO' || deliveryMethod === 'PUNTO_VENTA'`, usar `pickupEventId || (eventId !== 'evt-ventas-redes-online' ? eventId : availablePickupEvents[0]?.id || null)`.
+     - Si `deliveryMethod === 'ENVIO_COURIER'` y `effectiveShippingCost === 0`, verificar si `customerData.deliveryAddress` o `remoteSaleNotes` menciona el nombre de algún stand en `availablePickupEvents` (ej. `"Interfer"`); si coincide, asignar `deliveryMethod: 'RETIRO_EVENTO'` y `pickupEventId: matchedStand.id` automáticamente al enviar.
+   - En `src/components/orders/OrderDeliveryModal.jsx`, `server/services/sales/orderTrackingService.js` y `server/controllers/saleController.js` (`<= 160` líneas):
+     - Cuando en `OrderDeliveryModal.jsx` se selecciona `'Entrega en Stand'` (o método de retiro en stand), mostrar el selector de stands activos (`/api/events?forPickup=true`) y enviar `pickupEventId` y `deliveryMethod: 'RETIRO_EVENTO'` a `PATCH /api/sales/:id/delivery`, persistiendo `pickupEventId` y `deliveryMethod` en `updateOrderDeliveryRecord`.
+4. **Suite de Pruebas (`tests/sales/pending-balance-stand-pickup-visibility.test.js`)**:
+   - Verificar que:
+     - Pedidos de redes de días anteriores con `balanceDue > 0` para `Interfer` aparecen en `'⏳ Con Saldo'` tanto cuando tienen `pickupEventId = <Interfer ID>` como cuando tienen `pickupEventId = null` pero dicen `"Interfer"` en `customer.deliveryAddress`, `notes` o `shippingCourier`, o fueron creados con `PUNTO_VENTA` / `Entrega en Stand`.
+     - Pedidos con `pickupEventId` asignado a **otro** stand distinto (ej. `evt-feria-miraflores`) **jamás** se mezclan en `Interfer`.
+     - En `evt-ventas-redes-online`, la pestaña `'⏳ Con Saldo'` incluye pedidos con `balanceDue > 0` de días anteriores además de los de hoy.
+     - El vendedor de stand puede cobrar el saldo de esos pedidos y al liquidarlos quedan vinculados a `Interfer`.
+
+---
+
+## Guardarraíles Innegociables y Techos de Líneas
+- **CERO RIESGO PARA DATOS DE VENTAS**: Prohibido borrar o alterar destructivamente ventas existentes y prohibido modificar `prisma/schema.prisma`.
 - Techos de líneas obligatorios:
-  - `src/components/events/modals/EventSalesModal.jsx <= 380` líneas.
-  - `src/components/events/daily/EventDayCard.jsx <= 180` líneas.
   - `server/services/sales/saleKpiService.js <= 520` líneas.
   - `server/controllers/saleController.js <= 160` líneas.
-- `0` clases `amber-*`/`orange-*` en `EventSalesModal.jsx` y `0 CRLF`.
+  - `src/components/manual-sale/hooks/useRemoteSaleForm.js <= 350` líneas.
+  - `src/components/manual-sale/hooks/useWebOrderImport.js <= 280` líneas.
+- Preservar `where.OR[1]` (`{ pickupEventId: eventId, balanceDue: { gt: 0 } }`) y `where.OR[2].balanceDue.lte === 0` en `saleKpiService.js`.
