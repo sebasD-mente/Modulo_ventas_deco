@@ -1,9 +1,9 @@
 # Session Handoff
 
 ## Current Objective
-- **Goal:** Completada y certificada **`feat-032`** (Visibilidad Completa de Pedidos de Redes con Saldo en Stand `'Interfer'` y Canal Digital en la Pestaña `'⏳ Con Saldo'` de Nueva Venta) con **cero riesgo sobre datos de ventas**.
-- **Current status:** `clean-state` (`WIP = 0`; `feat-000..032` en `done`; `Overall: 100/100`).
-- **Branch / commit:** `main` (`feat-032` certificada con `0 CRLF`).
+- **Goal:** Completada, certificada y desplegada a producción **`feat-032`** (commit en vivo `528a070` en `https://ventas.decovintage.online` — Visibilidad Completa de Pedidos de Redes con Saldo en Stand `'Interfer'` y Canal Digital en la Pestaña `'⏳ Con Saldo'` de Nueva Venta) con **cero riesgo sobre datos de ventas**.
+- **Current status:** `clean-state` (`WIP = 0`; `feat-000..032` en `done` y en producción; `Overall: 100/100`).
+- **Branch / commit:** `main` (`528a070` desplegado en `https://ventas.decovintage.online` con `0 CRLF`).
 
 ## Completed This Session
 - [x] Creado `server/services/sales/standPickupFilterService.js` (`201L <= 240L`, Capa 3 `services`) e integrado en `getEventSalesList` (`server/services/sales/saleKpiService.js`, `486L <= 520L`), conservando `where.OR[0..2]` intactos, añadiendo ramas para pedidos `REDES_PERSONALIZADO` con `balanceDue > 0` y `pickupEventId: null` que coincidan con el nombre/ubicación del stand (`'Interfer'` en `customer.deliveryAddress`, `notes` o `shippingCourier`) o tengan `deliveryMethod: 'PUNTO_VENTA' | 'RETIRO_EVENTO'` / `'Entrega en Stand'`, hidratando `pickupEventId = eventId`, e incluyendo `{ eventId, balanceDue: { gt: 0 } }` en `evt-ventas-redes-online` sin truncar pedidos de días anteriores.

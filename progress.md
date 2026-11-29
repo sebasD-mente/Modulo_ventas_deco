@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-29 13:38
-**Session ID:** sesion-046 (Implementación y Certificación de `feat-032`: Visibilidad Completa de Pedidos de Redes con Saldo en Stand `'Interfer'` y Canal Digital en `'⏳ Con Saldo'`)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..032` en `done`)
+**Last Updated:** 2026-11-29 13:45
+**Session ID:** sesion-046 (Implementación, Certificación y Despliegue a Producción de `feat-032` [`528a070`]: Visibilidad Completa de Pedidos de Redes con Saldo en Stand `'Interfer'` y Canal Digital en `'⏳ Con Saldo'`)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..032` en `done` y desplegadas en `https://ventas.decovintage.online`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
