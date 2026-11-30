@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-30 12:20
-**Session ID:** sesion-048 (Ejecución y Cierre de `feat-033`: Aislamiento Estricto de Pedidos con Saldo Pendiente en Stands Feriales por `pickupEventId === eventId`)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..033` en `done`)
+**Last Updated:** 2026-11-30 12:40
+**Session ID:** sesion-049 (Planificación en Solo-Lectura y Declaración de `feat-034`: Visibilidad Compartida de Ventas del Día entre Vendedores del Mismo Evento en Nueva Venta)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..033` en `done`; `feat-034` declarada en `not-started`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -148,10 +148,10 @@
   - Actualizadas las suites `tests/sales/pending-balance-stand-pickup-visibility.test.js` y `tests/sales/counter-sales-pending-balance-segregation.test.js` (`65/65 PASS` en suites dirigidas, `266/266` unit tests PASS, `0` riesgo sobre datos de ventas).
 
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..033` en `done`).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..033` en `done`; `feat-034` declarada en `not-started`).
 
 ### What's Next
-- Esperar nuevas instrucciones del usuario (o desplegar `feat-033` a producción cuando el usuario lo solicite explícitamente).
+- Ejecutar **`feat-034`** (`not-started`, P1 — Visibilidad Compartida de Ventas del Día entre Vendedores del Mismo Evento en Nueva Venta, sin mezclar otros eventos ni ventas de redes sociales) en una sesión nueva bajo `WIP = 1` siguiendo `sprint-contract.md`.
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).

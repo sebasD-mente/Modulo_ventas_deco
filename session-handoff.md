@@ -1,41 +1,25 @@
 # Session Handoff
 
 ## Current Objective
-- **Goal:** Completada y verificada **`feat-033`** (`done`, `P0`) — Aislamiento estricto de ventas con saldo pendiente en stands feriales (como `Interfer`), mostrando exclusivamente pedidos asignados explícitamente con `pickupEventId === eventId` (cero heurísticas por texto, cero ramas comodín de `pickupEventId: null`, cero auto-asignación silenciosa en `PUNTO_VENTA`/`ENVIO_COURIER` y cero riesgo sobre datos de ventas).
-- **Current status:** `clean-state` (`WIP = 0`; `feat-000..033` en `done`; `Overall: 100/100`; `HARNESS_PASS`).
-- **Branch / commit:** `main` (lista para `git commit` descriptivo de `feat-033`, `0 CRLF`).
+- **Goal:** Declarada en **modo 100% solo-lectura** la tarea **`feat-034`** (`not-started`, `P1`) para que en el listado inferior **"Ventas de Hoy"** de Nueva Venta de un evento ferial, cualquier vendedor asignado a ese evento pueda ver todas las ventas cobradas en ese mismo evento durante el día actual (incluyendo las de sus compañeros vendedores para controlar el stock disponible), sin mezclar jamás ventas de otros eventos ni ventas de redes sociales y protegiendo la edición por propietario.
+- **Current status:** `clean-state` (`WIP = 0`; `feat-000..033` en `done`; `feat-034` declarada en `not-started`; `Overall: 100/100`).
+- **Branch / commit:** `main` (`d4558e7` con `feat-033` completada + `feat-034` declarada en el arnés con `0 CRLF`).
 
 ## Completed This Session
-- [x] **Backend Consulta y Enriquecimiento (`standPickupFilterService.js` `78L <= 240L`, `saleKpiService.js` `480L <= 520L`)**:
-  - Restaurado `where.OR` en `getEventSalesList` para stands físicos con **exactamente 3 ramas estrictas**: ventas propias del stand en jornada activa (`where.OR[0]`), pedidos asignados explícitamente `{ pickupEventId: eventId, balanceDue: { gt: 0 } }` (`where.OR[1]`), y saldos liquidados `[SALDO]` en la jornada activa (`where.OR[2]`).
-  - Eliminadas todas las ramas comodín (`PUNTO_VENTA`, `RETIRO_EVENTO`, `Stand` con `pickupEventId: null`), búsquedas por keywords de ubicación/dirección/notas y la hidratación artificial de `pickupEventId` en `enrichStandSale`.
-  - Preservada intacta la visibilidad completa de pedidos con saldo (incluyendo días previos con `isHistoricalPendingOnly: true`) en el canal digital `evt-ventas-redes-online`.
-- [x] **Backend Autorización (`authMiddleware.js` `218L <= 240L`)**:
-  - Retirada la excepción permisiva `(!sale.pickupEventId && sale.orderType === 'REDES_PERSONALIZADO')` en `requireEventAccess` y añadido rechazo explícito `HTTP 403` para `VENDEDOR` sobre ventas que no correspondan a su `eventId`, `pickupEventId` o `sellerId`.
-- [x] **Frontend Filtro y Asignación Explícita (`counterSalesFilter.js` `160L <= 180L`, `useRemoteSaleForm.js` `327L <= 350L`)**:
-  - En `partitionEventSalesForPos` para stands físicos, restringido `pendingSales` estrictamente a `s.pickupEventId === eventId || s.eventId === eventId`.
-  - En `resolveRemoteStandPickup`, permitido `effectivePickupEventId` únicamente cuando `deliveryMethod === 'RETIRO_EVENTO'` con stand seleccionado explícitamente; siempre `null` en `ENVIO_COURIER` y `PUNTO_VENTA`.
-  - Preservado intacto `OrderDeliveryModal.jsx` + `updateOrderDeliveryRecord` para asignación explícita desde Seguimiento (`Entrega en Stand`).
-- [x] **Verificación Integral**:
-  - Suites dirigidas (`pending-balance-stand-pickup-visibility`, `counter-sales-pending-balance-segregation`, `surgery-056`, `daily-shift-closing-rollover`, `m4-closing-immutability-thumbnails`): **`65/65 PASS`**.
-  - `npm run harness:check`: **`HARNESS_PASS`** (`266/266` unit tests PASS, `13/13` zero-trust PASS, `295` JS syntax OK, `206` secrets OK, `vite build` PASS).
-  - `bash ./init.sh`: **`CLEAN STATE` (`Overall: 100/100`)**.
+- [x] Confirmado cierre limpio de `feat-033` (`d4558e7`) y auditado en **solo-lectura** el flujo de **"Ventas de Hoy"** en Nueva Venta:
+  1. `server/services/sales/saleKpiService.js` (`getEventSalesList`) ya retorna todas las ventas del evento en la jornada activa con `seller.fullName` y aislamiento estricto de evento (`3` ramas exactas de `feat-033`).
+  2. El único filtro que ocultaba ventas de compañeros del mismo stand estaba en `src/utils/counterSalesFilter.js` (`partitionEventSalesForPos`: `s.sellerId === user.id` y `didSellerCollectStandBalance(s, user)` para `isCounterSellerOnly`).
+  3. `server/services/sales/saleUpdateService.js` protege con `HTTP 403` la edición de ventas ajenas, por lo que `RecentSaleRow.jsx` (`<= 260L`) debe mostrar el nombre del vendedor y restringir el botón `Editar` a ventas propias o `SUPER_ADMIN` vía `canUserEditStandSale`.
+- [x] Declarada **`feat-034`** (`not-started`, `P1`) en `feature_list.json`, `sprint-contract.md`, `progress.md` y `session-handoff.md` sin tocar código fuente (`src/`, `server/`, `tests/`).
 
 ## Blockers / Risks
-- Ninguno activo (`0` lectura de `.env`; `0` cambios en `prisma/schema.prisma`; `0` borrados o alteraciones sobre ventas en PostgreSQL; `0 CRLF`).
+- Ninguno activo (`0` lectura de `.env`; `0` cambios en código fuente ni en `prisma/schema.prisma`; `0` riesgo sobre registros de ventas; `Overall: 100/100`).
 
 ## Files Touched
-- `server/services/sales/standPickupFilterService.js`
-- `server/services/sales/saleKpiService.js`
-- `server/middleware/authMiddleware.js`
-- `src/utils/counterSalesFilter.js`
-- `src/components/manual-sale/hooks/useRemoteSaleForm.js`
-- `tests/sales/pending-balance-stand-pickup-visibility.test.js`
-- `tests/sales/counter-sales-pending-balance-segregation.test.js`
 - `feature_list.json`
 - `sprint-contract.md`
 - `progress.md`
 - `session-handoff.md`
 
 ## Recommended Next Step
-- Todas las tareas declaradas (`feat-000..033`) están en `done`. Cuando el usuario lo indique, desplegar `feat-033` a producción o registrar una nueva tarea en `feature_list.json`.
+- Iniciar una sesión nueva de ejecución bajo `WIP = 1`, cambiar **`feat-034`** a `in-progress`, implementar estrictamente el alcance definido en `sprint-contract.md` (`src/utils/counterSalesFilter.js <= 180L`, `src/components/RecentSalesList.jsx <= 240L`, `src/components/sales/RecentSaleRow.jsx <= 260L` y `tests/sales/counter-sales-pending-balance-segregation.test.js`), verificar con las suites dirigidas + `bash ./init.sh` + `npm run harness:check`, y certificar en `done`.
