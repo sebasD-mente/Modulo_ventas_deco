@@ -4,73 +4,85 @@ Este documento materializa la **Observabilidad de Proceso (Antes de Codificar)**
 
 ---
 
-## Estado Actual del Contrato (`WIP = 0` — `feat-032` Certificada en `done`)
-- **Última tarea certificada:** `feat-032` (`done`, P0 — Visibilidad Completa de Pedidos de Redes con Saldo en Stand `'Interfer'` y Canal Digital en la Pestaña `'⏳ Con Saldo'` de Nueva Venta).
-- **Tareas en ejecución (`WIP = 0`):**
-  - Ninguna activa (`feat-000..032` en `done`).
+## Estado Actual del Contrato (`WIP = 0` — `feat-033` Declarada en `not-started`)
+- **Última tarea certificada:** `feat-032` (`done`, P0 — desplegada en `528a070`).
+- **Siguiente tarea lista para ejecutar (`not-started`, P0):**
+  - **`feat-033`**: Aislamiento Estricto de Ventas con Saldo Pendiente en Stands Feriales (Únicamente Pedidos Asignados Explícitamente a Ese Evento).
 
 ---
 
-## Especificación Ejecutable para la Próxima Sesión Limpia (`feat-032`)
+## Especificación Ejecutable para la Próxima Sesión Limpia (`feat-033`)
 
 ### 1. Diagnóstico Forense de Causa Raíz (Verificado en Solo-Lectura)
-1. **En el canal digital (`evt-ventas-redes-online`, vista de `VENDEDOR_REDES`), `getEventSalesList` filtraba `⏳ Con Saldo` únicamente por la fecha de HOY**:
-   - En `server/services/sales/saleKpiService.js` (líneas 429-432), cuando `isStand === false` (`eventId === 'evt-ventas-redes-online'`) y `RecentSalesList.jsx` consulta `/api/sales/events/evt-ventas-redes-online?date=${todayStr}`, el backend ejecutaba:
-     ```js
-     where.eventId = eventId;
-     where.createdAt = dayWindow.createdAtFilter; // <-- ¡SOLO HOY!
-     ```
-   - Esto descartaba todos los pedidos de redes con `balanceDue > 0` registrados ayer o en días previos, mostrando únicamente el pedido recién subido hoy.
-2. **Al tomar pedidos de redes con ubicación de entrega `Interfer`, tres flujos dejaban `pickupEventId = null` en la base de datos**:
-   - **A) Botón `'Punto de Venta'` (`PUNTO_VENTA`) vs `'Retiro en Stand'` (`RETIRO_EVENTO`)**: en `src/components/manual-sale/hooks/useRemoteSaleForm.js` (línea 262), `pickupEventId: deliveryMethod === 'RETIRO_EVENTO' ? pickupEventId : null` borraba `pickupEventId` a `null` si el vendedor tocaba `'Punto de Venta'`.
-   - **B) `'Interfer'` escrito en `Dirección de Entrega` (`customerData.deliveryAddress`) o en notas con `'Envío por Courier'` (flete Q0) por defecto o al importar Pedido Web**: el formulario inicia en `'ENVIO_COURIER'`; si el vendedor escribe `"Interfer"` en Dirección de Entrega o Notas sin cambiar el selector inferior a `'Retiro en Stand'`, la venta se guarda con `pickupEventId: null` y dirección/nota `"Interfer"`.
-   - **C) Botón `'Entrega en Stand'` en `Seguimiento -> Guía / Despacho` (`OrderDeliveryModal.jsx`)**: solo guardaba el string `"Entrega en Stand"` en `shippingCourier`, sin asignar `pickupEventId` al stand `Interfer`.
-3. **Cuando el stand `Interfer` (`isStand === true`) está seleccionado, `getEventSalesList` y `counterSalesFilter.js` exigían `pickupEventId === eventId` de forma rígida**:
-   - En `saleKpiService.js` (línea 416), la rama 2 de `where.OR` solo buscaba `{ pickupEventId: eventId, balanceDue: { gt: 0 } }`, ignorando los pedidos con `balanceDue > 0` y `pickupEventId: null` cuya dirección (`customer.deliveryAddress`), notas (`notes`) o modalidad (`shippingCourier` / `PUNTO_VENTA`) indican entrega en `Interfer`.
+Al implementar `feat-032` (`528a070`), se introdujeron 4 reglas excesivamente permisivas para intentar recuperar pedidos con `pickupEventId: null`, provocando que **todas** las ventas con saldo pendiente aparezcan mezcladas en el evento físico activo (p. ej. **`Interfer`**):
+
+1. **Ramas comodín y búsqueda por palabras genéricas de ubicación (`server/services/sales/standPickupFilterService.js`, líneas 22-90)**:
+   - `buildUnassignedStandPickupBranches` añadió cláusulas `where.OR` para **cualquier** pedido `REDES_PERSONALIZADO` con `balanceDue > 0` y `pickupEventId: null` cuyo `deliveryMethod` fuera `PUNTO_VENTA` o `RETIRO_EVENTO`, o cuyo `shippingCourier` contuviera `'Stand'`, sin verificar si corresponde a ese evento.
+   - Además, `extractStandSearchKeywords` extrajo palabras de `event.location` y `event.id` y las buscó en `customer.deliveryAddress`, `notes` y `shippingCourier`: cualquier término común de ubicación (como calle, avenida, salón, etc.) hace match con direcciones de envíos por courier en todo el país y los arrastra al stand activo.
+2. **Hidratación artificial de `pickupEventId` (`server/services/sales/standPickupFilterService.js`, líneas 157-162)**:
+   - `enrichStandSale` sobrescribía en memoria `pickupEventId: eventId` sobre cualquier orden con saldo pendiente que regresara con `pickupEventId: null`.
+3. **Filtro permisivo y auto-asignación silenciosa en frontend (`src/utils/counterSalesFilter.js`, líneas 19-90)**:
+   - `partitionEventSalesForPos` aceptaba `(!s.pickupEventId && s.orderType === 'REDES_PERSONALIZADO')` en `pendingSales` de cualquier stand físico.
+   - `resolveRemoteStandPickup` asignaba silenciosamente `availablePickupEvents[0]?.id` (el primer stand activo, es decir `Interfer`) a cualquier pedido creado con `deliveryMethod === 'PUNTO_VENTA'` (aunque `PUNTO_VENTA` no muestra selector de evento) y reasignaba pedidos `ENVIO_COURIER` con flete `Q0` mediante coincidencia de tokens de `location`.
+4. **Autorización abierta en middleware (`server/middleware/authMiddleware.js`, línea 189)**:
+   - `requireEventAccess` permitía a cualquier `VENDEDOR` de stand acceder/cobrar pedidos `REDES_PERSONALIZADO` con `pickupEventId: null`.
 
 ---
 
-### 2. Solución de Ingeniería Cero-Riesgo (`feat-032`)
+### 2. Alcance Incluido y Solución de Ingeniería Cero-Riesgo (`feat-033`)
 
-1. **Helper Modular Capa 3 `server/services/sales/standPickupFilterService.js` + Integración en `server/services/sales/saleKpiService.js` (`<= 520` líneas)**:
-   - Crear `server/services/sales/standPickupFilterService.js` (Capa 3 `services`, importando solo `prisma` si es necesario) con:
-     - `extractStandSearchKeywords(event)`: extrae palabras clave distintivas (`>= 4` letras, sin acentos, excluyendo palabras genéricas como `'feria'`, `'stand'`, `'evento'`, `'centro'`, `'comercial'`, `'guatemala'`, `'zona'`, `'ventas'`, `'redes'`, `'linea'`, `'online'`) a partir de `event.name` y `event.location` (p. ej. para `"Feria Interfer"` o `"Interfer Zona 8"` extrae `['interfer']`).
-     - `buildUnassignedStandPickupBranches(standKeywords)`: construye cláusulas Prisma para pedidos `{ pickupEventId: null, orderType: 'REDES_PERSONALIZADO', balanceDue: { gt: 0 } }` que coincidan por palabra clave del stand en `customer.deliveryAddress`, `notes` o `shippingCourier`, o que tengan `deliveryMethod: { in: ['RETIRO_EVENTO', 'PUNTO_VENTA'] }` / `shippingCourier: { contains: 'Stand', mode: 'insensitive' }`.
-   - En `getEventSalesList` (`server/services/sales/saleKpiService.js <= 520L`):
-     - **Cuando `date` está presente y `isStand === true`**:
-       - **MANTENER INTACTOS los índices `0`, `1` y `2` de `where.OR`**:
-         - `where.OR[0]`: `{ eventId, createdAt: dayWindow.createdAtFilter }`
-         - `where.OR[1]`: `{ pickupEventId: eventId, balanceDue: { gt: 0 } }` (contrato de `surgery-056` test `4.2`)
-         - `where.OR[2]`: `{ pickupEventId: eventId, balanceDue: { lte: 0 }, payments: { some: { reference: { contains: '[SALDO]' }, createdAt: dayWindow.createdAtFilter } } }` (contrato de `counter-sales-pending-balance-segregation.test.js` test `3.1`)
-       - Añadir a partir de `where.OR[3]` las ramas de `buildUnassignedStandPickupBranches(standKeywords)`.
-       - En `enrichStandSale` (o al mapear `sales`), si una venta con ` Number(s.balanceDue || 0) > 0` tiene `!s.pickupEventId` y estamos en `isStand`, hidratar `pickupEventId: eventId` en el objeto retornado para que el frontend la asocie limpiamente al stand activo.
-     - **Cuando `date` está presente y `isStand === false` (`evt-ventas-redes-online`)**:
-       - Usar `where.OR = [{ eventId, createdAt: dayWindow.createdAtFilter }, { eventId, balanceDue: { gt: 0 } }]` para que la pestaña `'⏳ Con Saldo'` del Vendedor de Redes muestre todos los pedidos con saldo pendiente sin importar en qué fecha fueron creados.
-2. **Autorización de Cobro de Saldo en Stand para Pedidos con `pickupEventId: null` (`server/middleware/authMiddleware.js`)**:
-   - En `requireEventAccess` (`server/middleware/authMiddleware.js`), ampliar la consulta `prisma.sale.findFirst` para seleccionar `{ eventId: true, pickupEventId: true, sellerId: true, orderType: true }` y permitir el paso cuando `(!sale.pickupEventId && sale.orderType === 'REDES_PERSONALIZADO')`, de modo que el vendedor del stand (`VENDEDOR`) pueda cobrar el saldo en `POST /api/sales/:id/balance-payment` (donde `registerBalancePayment` ya asigna automáticamente `pickupEventId: assignedEventId`).
-3. **Filtro Frontend, Auto-Detección de Stand en Formulario de Redes y Selector de Stand en Seguimiento**:
-   - En `src/utils/counterSalesFilter.js` (`partitionEventSalesForPos`):
-     - Para `pendingSales` cuando `isStandPos === true`: aceptar órdenes con `Number(s.balanceDue || 0) > 0` cuando `s.pickupEventId === eventId || s.eventId === eventId || (!s.pickupEventId && s.orderType === 'REDES_PERSONALIZADO')`, manteniendo el rechazo estricto de órdenes que tengan `s.pickupEventId` apuntando a **otro** stand distinto (`VENT-0005` en `evt-feria-miraflores`).
-     - Cuando `isStandPos === false` (`evt-ventas-redes-online`): en `defaultSales`, si la venta tiene `Number(s.balanceDue || 0) > 0` y una bandera o fecha de un día anterior fuera de la jornada actual (`s.isHistoricalPendingOnly`), mantenerla en `pendingSales` sin inflar `"Ventas de Hoy"`, preservando intacto el test `1.4` de `counter-sales-pending-balance-segregation.test.js`.
-   - En `src/components/manual-sale/hooks/useRemoteSaleForm.js` (`<= 350` líneas):
-     - Resolver `resolvedPickupEventId`: si `deliveryMethod === 'RETIRO_EVENTO' || deliveryMethod === 'PUNTO_VENTA'`, usar `pickupEventId || (eventId !== 'evt-ventas-redes-online' ? eventId : availablePickupEvents[0]?.id || null)`.
-     - Si `deliveryMethod === 'ENVIO_COURIER'` y `effectiveShippingCost === 0`, verificar si `customerData.deliveryAddress` o `remoteSaleNotes` menciona el nombre de algún stand en `availablePickupEvents` (ej. `"Interfer"`); si coincide, asignar `deliveryMethod: 'RETIRO_EVENTO'` y `pickupEventId: matchedStand.id` automáticamente al enviar.
-   - En `src/components/orders/OrderDeliveryModal.jsx`, `server/services/sales/orderTrackingService.js` y `server/controllers/saleController.js` (`<= 160` líneas):
-     - Cuando en `OrderDeliveryModal.jsx` se selecciona `'Entrega en Stand'` (o método de retiro en stand), mostrar el selector de stands activos (`/api/events?forPickup=true`) y enviar `pickupEventId` y `deliveryMethod: 'RETIRO_EVENTO'` a `PATCH /api/sales/:id/delivery`, persistiendo `pickupEventId` y `deliveryMethod` en `updateOrderDeliveryRecord`.
-4. **Suite de Pruebas (`tests/sales/pending-balance-stand-pickup-visibility.test.js`)**:
-   - Verificar que:
-     - Pedidos de redes de días anteriores con `balanceDue > 0` para `Interfer` aparecen en `'⏳ Con Saldo'` tanto cuando tienen `pickupEventId = <Interfer ID>` como cuando tienen `pickupEventId = null` pero dicen `"Interfer"` en `customer.deliveryAddress`, `notes` o `shippingCourier`, o fueron creados con `PUNTO_VENTA` / `Entrega en Stand`.
-     - Pedidos con `pickupEventId` asignado a **otro** stand distinto (ej. `evt-feria-miraflores`) **jamás** se mezclan en `Interfer`.
-     - En `evt-ventas-redes-online`, la pestaña `'⏳ Con Saldo'` incluye pedidos con `balanceDue > 0` de días anteriores además de los de hoy.
-     - El vendedor de stand puede cobrar el saldo de esos pedidos y al liquidarlos quedan vinculados a `Interfer`.
+1. **Backend Consulta Estricta por `pickupEventId === eventId` (`server/services/sales/saleKpiService.js <= 520L` y `server/services/sales/standPickupFilterService.js <= 240L`)**:
+   - En `getEventSalesList` cuando `date` está presente y `isStand === true`:
+     - Dejar `where.OR` **estrictamente** con las 3 ramas exactas (eliminar `resolveStandPickupContext` y `...(pickupCtx?.unassignedBranches || [])`):
+       - `where.OR[0]`: `{ eventId, createdAt: dayWindow.createdAtFilter }` (ventas propias del stand en la jornada activa).
+       - `where.OR[1]`: `{ pickupEventId: eventId, balanceDue: { gt: 0 } }` (pedidos remotos asignados explícitamente a **este** stand con saldo pendiente — preserva `surgery-056` test `4.2`).
+       - `where.OR[2]`: `{ pickupEventId: eventId, balanceDue: { lte: 0 }, payments: { some: { reference: { contains: '[SALDO]' }, createdAt: dayWindow.createdAtFilter } } }` (saldos liquidados en este stand en la jornada activa — preserva `counter-sales-pending-balance-segregation` test `3.1`).
+   - En `standPickupFilterService.js`:
+     - En `enrichStandSale`, cuando `isStand === true` y `Number(s.balanceDue || 0) > 0`, **NO** hidratar ni alterar `pickupEventId` (devolver `s` sin modificar).
+     - Eliminar toda heurística comodín (`PUNTO_VENTA`, `RETIRO_EVENTO`, `Stand` con `pickupEventId: null` y búsqueda de keywords por dirección/notas/ubicación): `buildUnassignedStandPickupBranches` debe retornar `[]` y `matchesUnassignedStandPickup` debe retornar `false` (o limpiar funciones obsoletas asegurando cero referencias rotas en `server/` y `tests/`).
+   - **Conservar intacto** el canal digital (`isStand === false`, `evt-ventas-redes-online`): `where.OR = [{ eventId, createdAt: dayWindow.createdAtFilter }, { eventId, balanceDue: { gt: 0 } }]` + `isHistoricalPendingOnly: true` para días previos, de modo que `VENDEDOR_REDES` siga viendo todos sus pedidos con saldo en su propio canal digital.
+
+2. **Backend Autorización Estricta de Stand (`server/middleware/authMiddleware.js <= 240L`)**:
+   - En `requireEventAccess`, retirar `(!sale.pickupEventId && sale.orderType === 'REDES_PERSONALIZADO')` de la condición de autorización de `VENDEDOR`.
+   - Mantener estrictamente:
+     `sale.eventId === req.user.assignedEventId || sale.pickupEventId === req.user.assignedEventId || sale.sellerId === req.user.id`.
+   - Un vendedor asignado a `Interfer` solo puede operar/cobrar saldos de pedidos asignados explícitamente a `Interfer` (o ventas propias).
+
+3. **Frontend Doble Defensa y Asignación 100% Explícita (`src/utils/counterSalesFilter.js <= 180L` y `src/components/manual-sale/hooks/useRemoteSaleForm.js <= 350L`)**:
+   - En `partitionEventSalesForPos` (`src/utils/counterSalesFilter.js`):
+     - Para `isStandPos === true`, `pendingSales` debe aceptar **únicamente** órdenes con `Number(s.balanceDue || 0) > 0` donde `s.pickupEventId === eventId || s.eventId === eventId`, **eliminando** `|| (!s.pickupEventId && s.orderType === 'REDES_PERSONALIZADO')`.
+   - En `resolveRemoteStandPickup` (`src/utils/counterSalesFilter.js`) y `confirmRemoteSale` (`src/components/manual-sale/hooks/useRemoteSaleForm.js`):
+     - Si `deliveryMethod === 'RETIRO_EVENTO'`: conservar `effectiveDeliveryMethod: 'RETIRO_EVENTO'` y `effectivePickupEventId: pickupEventId ? String(pickupEventId).trim() : null` (solo si el vendedor seleccionó explícitamente el evento; jamás adivinar ni usar `availablePickupEvents[0]` si el usuario eligió otro método).
+     - Si `deliveryMethod === 'ENVIO_COURIER'` o `deliveryMethod === 'PUNTO_VENTA'`: devolver siempre `{ effectiveDeliveryMethod: deliveryMethod, effectivePickupEventId: null }` (**cero** auto-asignación silenciosa al primer stand en `PUNTO_VENTA` y **cero** detección por palabras en dirección o notas).
+   - **Conservar intacto** `OrderDeliveryModal.jsx` + `updateOrderDeliveryRecord` (`server/services/sales/orderTrackingService.js`): si un pedido histórico necesitara reasignarse a `Interfer`, el vendedor/admin lo asigna explícitamente desde *Seguimiento -> Logística -> Entrega en Stand -> Interfer*, lo que persiste `pickupEventId` real en PostgreSQL.
+
+4. **Pruebas de Regresión (`tests/sales/pending-balance-stand-pickup-visibility.test.js` y `tests/sales/counter-sales-pending-balance-segregation.test.js`)**:
+   - Certificar que:
+     - En `getEventSalesList` para `evt-interfer` con `date`, `where.OR.length === 3` exacto (solo `eventId` hoy, `{ pickupEventId: 'evt-interfer', balanceDue: { gt: 0 } }` y liquidados `[SALDO]`), con **0** cláusulas de `pickupEventId: null`, `PUNTO_VENTA` o búsqueda por palabras de dirección/notas.
+     - En `partitionEventSalesForPos` para `evt-interfer`, pedidos con saldo y `pickupEventId: null` (ya sea `ENVIO_COURIER`, `PUNTO_VENTA` o con texto en dirección) y pedidos con `pickupEventId` de otro stand (`evt-feria-miraflores`) quedan **excluidos** de `pendingSales`; solo pasan los asignados explícitamente a `evt-interfer`.
+     - `resolveRemoteStandPickup` retorna `effectivePickupEventId: null` tanto para `ENVIO_COURIER` (aun con flete `Q0` y dirección con texto) como para `PUNTO_VENTA`, y solo asigna `pickupEventId` cuando `deliveryMethod === 'RETIRO_EVENTO'` con evento seleccionado explícitamente.
+     - `requireEventAccess` rechaza con `403` el acceso de un `VENDEDOR` de `Interfer` a un pedido `REDES_PERSONALIZADO` con `pickupEventId: null` y autoriza cuando `pickupEventId === 'evt-interfer'`.
+     - En `evt-ventas-redes-online`, `VENDEDOR_REDES` sigue viendo todos sus pedidos con saldo pendiente (hoy y días anteriores) en `⏳ Con Saldo` sin inflar `Ventas de Hoy`.
+     - `updateOrderDeliveryRecord` sigue persistiendo `pickupEventId` al elegir `'Entrega en Stand'`.
+
+---
+
+### 3. Exclusiones Explícitas (Out of Scope)
+- **Prohibido** borrar o modificar registros de ventas en PostgreSQL.
+- **Prohibido** modificar `prisma/schema.prisma`.
+- **Prohibido** eliminar el selector explícito de stand en `OrderDeliveryModal.jsx` o `DeliveryMethodSelector.jsx` (`RETIRO_EVENTO`).
+- **Prohibido** romper la visibilidad histórica de `⏳ Con Saldo` en el canal digital `evt-ventas-redes-online`.
+- **Prohibido** leer `.env` o tocar módulos ajenos (comisiones, producción, eventos, cierres).
 
 ---
 
 ## Guardarraíles Innegociables y Techos de Líneas
-- **CERO RIESGO PARA DATOS DE VENTAS**: Prohibido borrar o alterar destructivamente ventas existentes y prohibido modificar `prisma/schema.prisma`.
+- **CERO RIESGO PARA DATOS DE VENTAS**: 0 borrados, 0 alteraciones destructivas sobre ventas existentes y 0 cambios a `prisma/schema.prisma`.
 - Techos de líneas obligatorios:
+  - `server/services/sales/standPickupFilterService.js <= 240` líneas.
   - `server/services/sales/saleKpiService.js <= 520` líneas.
-  - `server/controllers/saleController.js <= 160` líneas.
+  - `server/middleware/authMiddleware.js <= 240` líneas.
+  - `src/utils/counterSalesFilter.js <= 180` líneas.
   - `src/components/manual-sale/hooks/useRemoteSaleForm.js <= 350` líneas.
-  - `src/components/manual-sale/hooks/useWebOrderImport.js <= 280` líneas.
-- Preservar `where.OR[1]` (`{ pickupEventId: eventId, balanceDue: { gt: 0 } }`) y `where.OR[2].balanceDue.lte === 0` en `saleKpiService.js`.
+- Preservar `where.OR[1]` (`{ pickupEventId: eventId, balanceDue: { gt: 0 } }`) para `surgery-056` `4.2` y `where.OR[2].balanceDue.lte === 0` para `counter-sales-pending-balance-segregation` `3.1`.
+- Mantener `0 CRLF` en todos los archivos modificados y superar `bash ./init.sh`, `bash scripts/check-architecture.sh`, `node scripts/validate-harness.mjs --min-score 100` y `npm run harness:check` (`HARNESS_PASS`).

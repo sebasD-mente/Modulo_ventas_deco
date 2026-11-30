@@ -1,34 +1,27 @@
 # Session Handoff
 
 ## Current Objective
-- **Goal:** Completada, certificada y desplegada a producción **`feat-032`** (commit en vivo `528a070` en `https://ventas.decovintage.online` — Visibilidad Completa de Pedidos de Redes con Saldo en Stand `'Interfer'` y Canal Digital en la Pestaña `'⏳ Con Saldo'` de Nueva Venta) con **cero riesgo sobre datos de ventas**.
-- **Current status:** `clean-state` (`WIP = 0`; `feat-000..032` en `done` y en producción; `Overall: 100/100`).
-- **Branch / commit:** `main` (`528a070` desplegado en `https://ventas.decovintage.online` con `0 CRLF`).
+- **Goal:** Diagnosticada en **modo 100% solo-lectura** la fuga introducida por `feat-032` (`528a070`) donde todas las ventas con saldo pendiente aparecen mezcladas en el evento físico activo (`Interfer`), y declarada en el arnés la tarea **`feat-033`** (`not-started`, `P0`) para restaurar el aislamiento estricto por asignación explícita al evento (`pickupEventId === eventId`) con **cero riesgo sobre datos de ventas**.
+- **Current status:** `clean-state` (`WIP = 0`; `feat-000..032` en `done`; `feat-033` declarada en `not-started`; `Overall: 100/100`).
+- **Branch / commit:** `main` (`7c7e627` en producción + `feat-033` declarada en el arnés con `0 CRLF`).
 
 ## Completed This Session
-- [x] Creado `server/services/sales/standPickupFilterService.js` (`201L <= 240L`, Capa 3 `services`) e integrado en `getEventSalesList` (`server/services/sales/saleKpiService.js`, `486L <= 520L`), conservando `where.OR[0..2]` intactos, añadiendo ramas para pedidos `REDES_PERSONALIZADO` con `balanceDue > 0` y `pickupEventId: null` que coincidan con el nombre/ubicación del stand (`'Interfer'` en `customer.deliveryAddress`, `notes` o `shippingCourier`) o tengan `deliveryMethod: 'PUNTO_VENTA' | 'RETIRO_EVENTO'` / `'Entrega en Stand'`, hidratando `pickupEventId = eventId`, e incluyendo `{ eventId, balanceDue: { gt: 0 } }` en `evt-ventas-redes-online` sin truncar pedidos de días anteriores.
-- [x] Ampliado `requireEventAccess` en `server/middleware/authMiddleware.js` para autorizar al `VENDEDOR` del stand a cobrar el saldo de pedidos `REDES_PERSONALIZADO` con `pickupEventId === null` (que `registerBalancePayment` vincula automáticamente a `assignedEventId`).
-- [x] Incorporado `resolveRemoteStandPickup` en `src/utils/counterSalesFilter.js` (Capa 1 `utils`) y conectado en `src/components/manual-sale/hooks/useRemoteSaleForm.js` (`327L <= 350L`) para conservar `pickupEventId` tanto en `'RETIRO_EVENTO'` como en `'PUNTO_VENTA'` y resolver automáticamente el stand cuando la dirección de entrega o notas mencionen el nombre de un stand activo (ej. `'Interfer'`) con flete `Q0`.
-- [x] Actualizados `src/components/orders/OrderDeliveryModal.jsx` (`268L <= 280L`), `server/services/sales/orderTrackingService.js` y `server/controllers/saleController.js` (`154L <= 160L`) para mostrar el selector de stands activos y persistir `pickupEventId` y `deliveryMethod: 'RETIRO_EVENTO'` al seleccionar `'Entrega en Stand'`.
-- [x] Creada y certificada la suite `tests/sales/pending-balance-stand-pickup-visibility.test.js` (`9/9 PASS`, `69/69` pruebas combinadas PASS, `265/265` unit tests PASS, `npm run harness:check` `HARNESS_PASS`, `bash ./init.sh` `100/100`).
+- [x] Verificada línea base del repositorio con `bash ./init.sh` (`CLEAN STATE`, `Overall: 100/100`, `13/13` Zero-Trust, `vite build` PASS).
+- [x] Auditada en **solo-lectura** la causa raíz de la fuga en `feat-032` (`528a070`):
+  1. `server/services/sales/standPickupFilterService.js` (`buildUnassignedStandPickupBranches` y `extractStandSearchKeywords`): añadía ramas comodín para cualquier `REDES_PERSONALIZADO` con `pickupEventId: null` en `PUNTO_VENTA`/`RETIRO_EVENTO`/`Stand` y buscaba palabras de `event.location`/`event.id` en `customer.deliveryAddress`/`notes`/`shippingCourier`, arrastrando envíos generales a `Interfer`.
+  2. `server/services/sales/standPickupFilterService.js` (`enrichStandSale`): hidrataba artificialmente `pickupEventId = eventId` en pedidos con `pickupEventId: null`.
+  3. `src/utils/counterSalesFilter.js` (`partitionEventSalesForPos` y `resolveRemoteStandPickup`): dejaba pasar `(!s.pickupEventId && s.orderType === 'REDES_PERSONALIZADO')` en stands físicos y auto-asignaba `availablePickupEvents[0]` (`Interfer`) en `PUNTO_VENTA` o por coincidencia de palabras de `location`.
+  4. `server/middleware/authMiddleware.js` (`requireEventAccess`): abría autorización a cualquier `VENDEDOR` de stand sobre pedidos `REDES_PERSONALIZADO` con `pickupEventId: null`.
+- [x] Declarada **`feat-033`** (`not-started`, `P0`) en `feature_list.json`, `sprint-contract.md`, `progress.md` y `session-handoff.md` sin modificar código fuente (`src/`, `server/`, `tests/`).
 
 ## Blockers / Risks
-- Ninguno activo (`0` lectura de `.env`; `0` modificaciones a `prisma/schema.prisma`; `0` riesgo sobre registros de ventas; `Overall: 100/100`).
+- Ninguno activo (`0` lectura de `.env`; `0` modificaciones a código de producción ni a `prisma/schema.prisma`; `0` riesgo sobre registros de ventas; `Overall: 100/100`).
 
 ## Files Touched
-- `server/services/sales/standPickupFilterService.js`
-- `server/services/sales/saleKpiService.js`
-- `server/middleware/authMiddleware.js`
-- `server/services/sales/orderTrackingService.js`
-- `server/controllers/saleController.js`
-- `src/utils/counterSalesFilter.js`
-- `src/components/manual-sale/hooks/useRemoteSaleForm.js`
-- `src/components/orders/OrderDeliveryModal.jsx`
-- `tests/sales/pending-balance-stand-pickup-visibility.test.js`
 - `feature_list.json`
 - `sprint-contract.md`
 - `progress.md`
 - `session-handoff.md`
 
 ## Recommended Next Step
-- Todas las tareas declaradas (`feat-000..032`) están en `done`. Cuando el usuario lo indique, desplegar `feat-032` a producción o registrar el siguiente requerimiento bajo `WIP = 1`.
+- Iniciar una sesión nueva de ejecución bajo `WIP = 1`, cambiar **`feat-033`** a `in-progress`, implementar estrictamente el alcance definido en `sprint-contract.md` (aislamiento estricto `pickupEventId === eventId` en backend, middleware y frontend preservando `evt-ventas-redes-online` y `OrderDeliveryModal.jsx`), verificar con las suites dirigidas + `bash ./init.sh` + `npm run harness:check`, y certificar en `done`.

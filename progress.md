@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-29 13:45
-**Session ID:** sesion-046 (Implementación, Certificación y Despliegue a Producción de `feat-032` [`528a070`]: Visibilidad Completa de Pedidos de Redes con Saldo en Stand `'Interfer'` y Canal Digital en `'⏳ Con Saldo'`)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..032` en `done` y desplegadas en `https://ventas.decovintage.online`)
+**Last Updated:** 2026-11-30 11:00
+**Session ID:** sesion-047 (Planificación en Solo-Lectura y Declaración de `feat-033`: Aislamiento Estricto de Pedidos con Saldo Pendiente en Stands Feriales por `pickupEventId === eventId`)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..032` en `done`; `feat-033` declarada en `not-started`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -142,10 +142,10 @@
   - Incorporado `resolveRemoteStandPickup` en `src/utils/counterSalesFilter.js` (Capa 1 `utils`) y conectado en `src/components/manual-sale/hooks/useRemoteSaleForm.js` (`327L <= 350L`) para conservar `pickupEventId` en `'RETIRO_EVENTO'` y `'PUNTO_VENTA'` y vincular automáticamente el stand cuando `customerData.deliveryAddress` o `remoteSaleNotes` mencione el nombre del stand con flete `Q0`; actualizados `src/components/orders/OrderDeliveryModal.jsx` (`268L <= 280L`), `server/services/sales/orderTrackingService.js` y `server/controllers/saleController.js` (`154L <= 160L`) para seleccionar y persistir `pickupEventId` al elegir `'Entrega en Stand'`, y creada la suite `tests/sales/pending-balance-stand-pickup-visibility.test.js` (`9/9 PASS`).
 
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..032` en `done`).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..032` en `done`; `feat-033` declarada en `not-started`).
 
 ### What's Next
-- Backlog actual 100% completado (`feat-000..032` en `done`), listo para despliegue a producción o siguiente requerimiento del usuario.
+- Ejecutar **`feat-033`** (`not-started`, P0 — Aislamiento Estricto de Ventas con Saldo Pendiente en Stands Feriales por `pickupEventId === eventId`) en una sesión nueva bajo `WIP = 1` siguiendo `sprint-contract.md`.
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).
