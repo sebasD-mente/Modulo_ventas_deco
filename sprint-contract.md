@@ -4,10 +4,9 @@ Este documento materializa la **Observabilidad de Proceso (Antes de Codificar)**
 
 ---
 
-## Estado Actual del Contrato (`WIP = 0` — `feat-034` Declarada en `not-started`)
-- **Última tarea certificada:** `feat-033` (`done`, P0 — commit `d4558e7`).
-- **Siguiente tarea lista para ejecutar (`not-started`, P1):**
-  - **`feat-034`**: Visibilidad Compartida de Ventas del Día entre Vendedores del Mismo Evento en Nueva Venta (Sin Mezclar Otros Eventos ni Ventas de Redes).
+## Estado Actual del Contrato (`WIP = 0` — `feat-034` Completada y Certificada `done`)
+- **Última tarea certificada:** `feat-034` (`done`, P1 — Visibilidad Compartida de Ventas del Día entre Vendedores del Mismo Evento en Nueva Venta, sin mezclar otros eventos ni ventas de redes).
+- **Cola de tareas:** Todas las tareas declaradas (`feat-000..034`) están en `done` (`WIP = 0`). Listo para recibir nuevos requerimientos del usuario.
 
 ---
 

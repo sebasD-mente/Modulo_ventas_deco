@@ -17,6 +17,8 @@ import {
   isPhysicalStandEvent,
   partitionEventSalesForPos,
   resolveStandSaleDisplay,
+  didSellerCollectStandBalance,
+  canUserEditStandSale,
 } from '../../src/utils/counterSalesFilter.js';
 import { prisma } from '../../server/config/prisma.js';
 import { getEventSalesList } from '../../server/services/sales/saleKpiService.js';
@@ -131,12 +133,59 @@ describe('🧾 Segregación Estricta de Ventas de Mostrador vs Con Saldo (feat-0
       },
     ];
 
-    it('1.1. Para vendedor de mostrador (VENDEDOR), el listado por defecto excluye toda orden con saldo pendiente y aísla sus propios cobros', () => {
+    it('1.1. Para vendedor de mostrador (VENDEDOR, feat-034), el listado por defecto muestra TODAS las ventas cobradas hoy en ese mismo evento (incluyendo compañeros) excluyendo otros eventos, redes no liquidadas y órdenes con saldo', () => {
       assert.strictEqual(isPhysicalStandEvent(standEventId), true);
       assert.strictEqual(isPhysicalStandEvent('evt-ventas-redes-online'), false);
 
+      const salesWithCrossEventAndOnline = [
+        ...sampleSales,
+        {
+          id: 'sale-other-event',
+          saleNumber: 'VENT-0095',
+          status: 'COMPLETADA',
+          orderType: 'FERIA',
+          eventId: 'evt-feria-miraflores',
+          sellerId: 'usr-miraflores-1',
+          totalAmount: 65,
+          balanceDue: 0,
+          paymentStatus: 'PAGADO_TOTAL',
+          payments: [{ id: 'p95', method: 'EFECTIVO', amount: 65, reference: null }],
+        },
+        {
+          id: 'sale-redes-paid-online',
+          saleNumber: 'VENT-0096',
+          status: 'COMPLETADA',
+          orderType: 'REDES_PERSONALIZADO',
+          eventId: 'evt-ventas-redes-online',
+          pickupEventId: null,
+          sellerId: 'usr-redes-1',
+          totalAmount: 130,
+          balanceDue: 0,
+          paymentStatus: 'PAGADO_TOTAL',
+          payments: [{ id: 'p96', method: 'TRANSFERENCIA', amount: 130, reference: 'Pago 100% online' }],
+        },
+        {
+          id: 'sale-redes-settled-other-stand',
+          saleNumber: 'VENT-0097',
+          status: 'COMPLETADA',
+          orderType: 'REDES_PERSONALIZADO',
+          eventId: 'evt-ventas-redes-online',
+          pickupEventId: 'evt-feria-miraflores',
+          sellerId: 'usr-redes-1',
+          balanceCollectedById: 'usr-miraflores-1',
+          standCollectedAmount: 60,
+          totalAmount: 120,
+          balanceDue: 0,
+          paymentStatus: 'PAGADO_TOTAL',
+          payments: [
+            { id: 'p97-dep', method: 'TRANSFERENCIA', amount: 60, reference: 'Anticipo' },
+            { id: 'p97-sal', method: 'EFECTIVO', amount: 60, reference: '[SALDO]' },
+          ],
+        },
+      ];
+
       const { isStandPos, defaultSales, pendingSales } = partitionEventSalesForPos({
-        sales: sampleSales,
+        sales: salesWithCrossEventAndOnline,
         eventId: standEventId,
         user: sellerA,
         isVendedor: true,
@@ -146,8 +195,8 @@ describe('🧾 Segregación Estricta de Ventas de Mostrador vs Con Saldo (feat-0
       assert.strictEqual(isStandPos, true);
       assert.deepStrictEqual(
         defaultSales.map((s) => s.saleNumber),
-        ['VENT-0001', 'VENT-0006'],
-        'El listado por defecto solo debe incluir ventas cobradas al momento por Ana y saldos liquidados por Ana'
+        ['VENT-0001', 'VENT-0002', 'VENT-0006', 'VENT-0007'],
+        'Cualquier vendedor del stand debe ver todas las ventas del día de ese mismo evento (propias y de compañeros), sin otros eventos ni ventas de redes no liquidadas aquí'
       );
       assert.ok(
         defaultSales.every((s) => Number(s.balanceDue || 0) <= 0),
@@ -156,7 +205,7 @@ describe('🧾 Segregación Estricta de Ventas de Mostrador vs Con Saldo (feat-0
       assert.deepStrictEqual(
         pendingSales.map((s) => s.saleNumber),
         ['VENT-0004'],
-        'La pestaña Con Saldo solo debe listar órdenes con saldo pendiente asignadas a este punto de venta'
+        'La pestaña Con Saldo solo debe listar órdenes con saldo pendiente asignadas explícitamente a este punto de venta'
       );
     });
 
@@ -179,40 +228,48 @@ describe('🧾 Segregación Estricta de Ventas de Mostrador vs Con Saldo (feat-0
       );
     });
 
-    it('1.3. Resuelve atribución por sello forense en notes cuando balanceCollectedById no está presente', () => {
-      const legacySettled = [
-        {
-          id: 'sale-legacy-saldo',
-          saleNumber: 'VENT-0099',
-          status: 'COMPLETADA',
-          orderType: 'REDES_PERSONALIZADO',
-          eventId: 'evt-ventas-redes-online',
-          pickupEventId: standEventId,
-          sellerId: 'usr-redes-1',
-          totalAmount: 140,
-          balanceDue: 0,
-          notes: '[Saldo Q70.00 cobrado por: Ana Mostrador (VENDEDOR)]',
-          payments: [{ id: 'p99', method: 'EFECTIVO', amount: 70, reference: '[SALDO]' }],
-        },
-      ];
+    it('1.3. didSellerCollectStandBalance conserva atribución forense por sello en notes y canUserEditStandSale protege edición por propietario (feat-034)', () => {
+      const legacySettled = {
+        id: 'sale-legacy-saldo',
+        saleNumber: 'VENT-0099',
+        status: 'COMPLETADA',
+        orderType: 'REDES_PERSONALIZADO',
+        eventId: 'evt-ventas-redes-online',
+        pickupEventId: standEventId,
+        sellerId: 'usr-redes-1',
+        totalAmount: 140,
+        balanceDue: 0,
+        notes: '[Saldo Q70.00 cobrado por: Ana Mostrador (VENDEDOR)]',
+        payments: [{ id: 'p99', method: 'EFECTIVO', amount: 70, reference: '[SALDO]' }],
+      };
 
+      assert.strictEqual(didSellerCollectStandBalance(legacySettled, sellerA), true);
+      assert.strictEqual(didSellerCollectStandBalance(legacySettled, sellerB), false);
+
+      // Ambos vendedores del stand ven el retiro ya liquidado en ese mismo stand hoy
       const forAna = partitionEventSalesForPos({
-        sales: legacySettled,
+        sales: [legacySettled],
         eventId: standEventId,
         user: sellerA,
         isVendedor: true,
         isSuperAdmin: false,
       });
       const forCarlos = partitionEventSalesForPos({
-        sales: legacySettled,
+        sales: [legacySettled],
         eventId: standEventId,
         user: sellerB,
         isVendedor: true,
         isSuperAdmin: false,
       });
-
       assert.strictEqual(forAna.defaultSales.length, 1);
-      assert.strictEqual(forCarlos.defaultSales.length, 0);
+      assert.strictEqual(forCarlos.defaultSales.length, 1);
+
+      // Protección de edición por propietario alineada con saleUpdateService.js (HTTP 403)
+      const saleByA = sampleSales[0];
+      const saleByB = sampleSales[1];
+      assert.strictEqual(canUserEditStandSale(saleByA, { user: sellerA, isSuperAdmin: false }), true);
+      assert.strictEqual(canUserEditStandSale(saleByB, { user: sellerA, isSuperAdmin: false }), false);
+      assert.strictEqual(canUserEditStandSale(saleByB, { user: sellerA, isSuperAdmin: true }), true);
     });
 
     it('1.4. En el POS Digital Permanente (evt-ventas-redes-online), conserva las órdenes creadas por VENDEDOR_REDES', () => {
@@ -570,11 +627,27 @@ describe('🧾 Segregación Estricta de Ventas de Mostrador vs Con Saldo (feat-0
       assert.ok(listCode.includes('Ventas de Hoy ({defaultSales.length})'), 'El contador del encabezado debe reflejar únicamente defaultSales');
     });
 
-    it('4.2. RecentSaleRow.jsx presenta "Saldo cobrado:" y displayedAmount cuando la orden fue liquidada en mostrador', () => {
+    it('4.2. RecentSaleRow.jsx presenta "Saldo cobrado:", nombre del vendedor, protege Editar con canUserEditStandSale y respeta techos de líneas y 0 CRLF (feat-034)', () => {
+      const listCode = fs.readFileSync(path.join(ROOT, 'src/components/RecentSalesList.jsx'), 'utf-8');
       const rowCode = fs.readFileSync(path.join(ROOT, 'src/components/sales/RecentSaleRow.jsx'), 'utf-8');
+      const filterCode = fs.readFileSync(path.join(ROOT, 'src/utils/counterSalesFilter.js'), 'utf-8');
+
+      assert.ok(listCode.includes('currentUser={user}'), 'RecentSalesList debe pasar currentUser={user} a RecentSaleRow');
+      assert.ok(listCode.includes('isSuperAdmin={isSuperAdmin}'), 'RecentSalesList debe pasar isSuperAdmin={isSuperAdmin} a RecentSaleRow');
+
       assert.ok(rowCode.includes("isStandBalanceCollection ? 'Saldo cobrado:' : 'Total:'"), 'Debe etiquetar explícitamente Saldo cobrado:');
       assert.ok(rowCode.includes('Q {displayedAmount.toFixed(2)}'), 'Debe renderizar el monto cobrado en mostrador');
       assert.ok(rowCode.includes('✅ Saldo cobrado'), 'Debe incluir distintivo visual de saldo cobrado');
+      assert.ok(rowCode.includes('sale.seller?.fullName'), 'Debe mostrar el nombre del vendedor en la fila para control de stock del stand');
+      assert.ok(rowCode.includes('canUserEditStandSale'), 'Debe proteger el botón Editar con canUserEditStandSale');
+      assert.ok(rowCode.includes('Solo lectura'), 'Debe mostrar etiqueta neutra de solo lectura en ventas de otros compañeros');
+
+      assert.ok(filterCode.split('\n').length <= 180, 'counterSalesFilter.js debe respetar techo <= 180L');
+      assert.ok(listCode.split('\n').length <= 240, 'RecentSalesList.jsx debe respetar techo <= 240L');
+      assert.ok(rowCode.split('\n').length <= 260, 'RecentSaleRow.jsx debe respetar techo <= 260L');
+      assert.strictEqual(filterCode.includes('\r\n'), false, 'counterSalesFilter.js debe tener 0 CRLF');
+      assert.strictEqual(listCode.includes('\r\n'), false, 'RecentSalesList.jsx debe tener 0 CRLF');
+      assert.strictEqual(rowCode.includes('\r\n'), false, 'RecentSaleRow.jsx debe tener 0 CRLF');
     });
   });
 });

@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-30 12:40
-**Session ID:** sesion-049 (Planificación en Solo-Lectura y Declaración de `feat-034`: Visibilidad Compartida de Ventas del Día entre Vendedores del Mismo Evento en Nueva Venta)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..033` en `done`; `feat-034` declarada en `not-started`)
+**Last Updated:** 2026-11-30 13:45
+**Session ID:** sesion-050 (Implementación y Certificación de `feat-034`: Visibilidad Compartida de Ventas del Día entre Vendedores del Mismo Evento en Nueva Venta)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..034` en `done`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -147,11 +147,16 @@
   - Restaurado el aislamiento estricto en `src/utils/counterSalesFilter.js` (`160L <= 180L`) y `src/components/manual-sale/hooks/useRemoteSaleForm.js` (`327L <= 350L`): `partitionEventSalesForPos` acepta en `pendingSales` de stands físicos únicamente `s.pickupEventId === eventId || s.eventId === eventId`; `resolveRemoteStandPickup` asigna `effectivePickupEventId` únicamente en `deliveryMethod === 'RETIRO_EVENTO'` con stand seleccionado explícitamente y retorna siempre `null` en `ENVIO_COURIER` y `PUNTO_VENTA`; preservado intacto el selector explícito en `OrderDeliveryModal.jsx` + `updateOrderDeliveryRecord`.
   - Actualizadas las suites `tests/sales/pending-balance-stand-pickup-visibility.test.js` y `tests/sales/counter-sales-pending-balance-segregation.test.js` (`65/65 PASS` en suites dirigidas, `266/266` unit tests PASS, `0` riesgo sobre datos de ventas).
 
+- [x] **Visibilidad Compartida de Ventas del Día entre Vendedores del Mismo Evento en Nueva Venta `feat-034` (`77/77` `counter-sales` + `pending-balance-stand-pickup` + `daily-shift-closing` + `m4` + `surgery-056/058` PASS, `266/266` unit tests PASS, `npm run harness:check` `HARNESS_PASS`, `bash ./init.sh` `100/100`)**:
+  - Actualizada `partitionEventSalesForPos` en `src/utils/counterSalesFilter.js` (`159L <= 180L`, Capa 1 `utils`, `0 CRLF`) para que en stands físicos (`isStandPos === true`) cualquier vendedor del mismo evento vea todas las ventas cobradas del día de ese evento (`!isRemoteOrder && (!s.eventId || s.eventId === eventId)` y retiros ya liquidados en ese mismo stand hoy), excluyendo estrictamente otros eventos, ventas de redes no liquidadas en el stand y órdenes con `balanceDue > 0`; preservados `pendingSales` (`feat-033`) y `didSellerCollectStandBalance`, y exportado `canUserEditStandSale(sale, { user, isSuperAdmin })`.
+  - Cableados `currentUser={user}` e `isSuperAdmin={isSuperAdmin}` desde `src/components/RecentSalesList.jsx` (`234L <= 240L`, `0 CRLF`) hacia `src/components/sales/RecentSaleRow.jsx` (`254L <= 260L`, `0 CRLF`), mostrando el badge compacto `Vendedor: {sale.seller.fullName}` y protegiendo el botón `Editar` con `isSaleEditableInOpenShift(sale, standEventId) && canUserEditStandSale(...)` (mostrando `Solo lectura` en ventas de otros compañeros para evitar `HTTP 403`).
+  - Ampliada `tests/sales/counter-sales-pending-balance-segregation.test.js` verificando visibilidad compartida, exclusión cross-event/online/`balanceDue > 0`, `canUserEditStandSale`, contratos UI y techos de líneas (`0` cambios en backend/BD).
+
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..033` en `done`; `feat-034` declarada en `not-started`).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..034` en `done`).
 
 ### What's Next
-- Ejecutar **`feat-034`** (`not-started`, P1 — Visibilidad Compartida de Ventas del Día entre Vendedores del Mismo Evento en Nueva Venta, sin mezclar otros eventos ni ventas de redes sociales) en una sesión nueva bajo `WIP = 1` siguiendo `sprint-contract.md`.
+- Listo para despliegue de `feat-034` (si el usuario lo solicita) o registro de la siguiente tarea en `feature_list.json` bajo `WIP = 1`.
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).
@@ -224,20 +229,24 @@
   - Alternatives considered: (a) Mantener una lista más larga de stopwords en `extractStandSearchKeywords` (descartado porque cualquier heurística sobre texto libre puede generar falsos positivos entre direcciones de envíos generales y nombres/ubicaciones de ferias); (b) Ocultar los pedidos históricos de días previos en `evt-ventas-redes-online` (descartado porque `VENDEDOR_REDES` sí requiere ver todos sus pedidos con saldo en su propio canal digital).
   - Resolution: Se impuso el invariante de asignación 100% explícita en los 3 niveles (consulta Prisma `where.OR` de exactamente 3 ramas en `saleKpiService.js`, autorización `HTTP 403` en `requireEventAccess`, y doble defensa + asignación explícita solo bajo `RETIRO_EVENTO` en `counterSalesFilter.js` / `useRemoteSaleForm.js`), conservando `OrderDeliveryModal.jsx` + `updateOrderDeliveryRecord` para reasignaciones explícitas posteriores desde Seguimiento y la visibilidad completa del canal digital `evt-ventas-redes-online`.
 
+- **Visibilidad Compartida de Ventas del Día entre Vendedores del Mismo Evento con Protección de Edición en Frontend (`feat-034` — Implementado en `sesion-050`)**:
+  - Context: Dos vendedores asignados al mismo stand ferial (ej. `Interfer`) necesitan ver todas las ventas cobradas hoy en su evento en el listado inferior `"Ventas de Hoy"` para controlar qué diseños salieron del stock físico disponible; `getEventSalesList` ya devolvía todas las ventas del evento con `seller.fullName`, pero `partitionEventSalesForPos` filtraba por `s.sellerId === user.id` y `saleUpdateService.js` bloquea con `HTTP 403` la edición de ventas de otro vendedor.
+  - Alternatives considered: (a) Relajar el candado `HTTP 403` de `saleUpdateService.js` para permitir que cualquier vendedor edite ventas de compañeros (descartado para preservar la trazabilidad y auditoría por propietario); (b) Mostrar ventas de otros eventos o de redes sociales sin liquidar en el stand (descartado por aislamiento estricto de evento).
+  - Resolution: Se eliminó únicamente el filtro por propietario en `defaultSales` de `src/utils/counterSalesFilter.js` (`159L <= 180L`) manteniendo intacto el aislamiento estricto de evento y de `pendingSales` (`feat-033`), se exportó `canUserEditStandSale` y se integró en `RecentSalesList.jsx` (`234L <= 240L`) + `RecentSaleRow.jsx` (`254L <= 260L`) junto al badge compacto `Vendedor: {sale.seller.fullName}` y la insignia neutra `Solo lectura` para ventas ajenas del turno abierto (`0` cambios en backend/BD).
+
 ## Files Modified This Session
-- `server/services/sales/standPickupFilterService.js` — Retiradas heurísticas de texto, ramas comodín e hidratación artificial de `pickupEventId` (`78L <= 240L`, `0 CRLF`).
-- `server/services/sales/saleKpiService.js` — Restaurado `where.OR` estrictamente con 3 ramas para stands físicos y preservado el canal digital `evt-ventas-redes-online` (`480L <= 520L`, `0 CRLF`).
-- `server/middleware/authMiddleware.js` — Retirada la excepción permisiva para `pickupEventId: null` y agregado retorno explícito `HTTP 403` ante acceso a ventas ajenas en `requireEventAccess` (`218L <= 240L`, `0 CRLF`).
-- `src/utils/counterSalesFilter.js` y `src/components/manual-sale/hooks/useRemoteSaleForm.js` — Restringido `pendingSales` en stands físicos a `pickupEventId === eventId || eventId === eventId` y `resolveRemoteStandPickup` exclusivamente a selección explícita bajo `RETIRO_EVENTO` (`160L <= 180L` y `327L <= 350L`, `0 CRLF`).
-- `tests/sales/pending-balance-stand-pickup-visibility.test.js` y `tests/sales/counter-sales-pending-balance-segregation.test.js` — Actualizadas pruebas de regresión de aislamiento estricto (`65/65 PASS`, `0 CRLF`).
-- `feature_list.json`, `sprint-contract.md`, `progress.md` y `session-handoff.md` — Cierre certificado de `feat-033` (`WIP = 0`, `0 CRLF`).
+- `src/utils/counterSalesFilter.js` — Visibilidad compartida de `defaultSales` dentro del mismo stand físico y export `canUserEditStandSale` (`159L <= 180L`, `0 CRLF`).
+- `src/components/RecentSalesList.jsx` — Paso de `currentUser={user}` e `isSuperAdmin={isSuperAdmin}` a `RecentSaleRow` (`234L <= 240L`, `0 CRLF`).
+- `src/components/sales/RecentSaleRow.jsx` — Badge `Vendedor: {sale.seller.fullName}` y protección de `Editar` con `canUserEditStandSale` + etiqueta neutra `Solo lectura` (`254L <= 260L`, `0 CRLF`).
+- `tests/sales/counter-sales-pending-balance-segregation.test.js` — Pruebas de regresión ampliadas para visibilidad compartida en stand, aislamiento estricto cross-event/redes/saldo, `canUserEditStandSale`, contratos UI y techos de líneas (`0 CRLF`).
+- `feature_list.json`, `sprint-contract.md`, `progress.md` y `session-handoff.md` — Cierre certificado de `feat-034` (`WIP = 0`, `0 CRLF`).
 
 ## Verification Evidence
-- [x] `node --test tests/sales/pending-balance-stand-pickup-visibility.test.js tests/sales/counter-sales-pending-balance-segregation.test.js tests/adversarial/surgery-056-permanent-pos-and-pickup-accounting.test.js tests/sales/daily-shift-closing-rollover.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js` -> `Exit code 0 (65/65 PASS across 20 suites in 453.81ms)`.
-- [x] `npm run harness:check` -> `status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 37.83s (check-architecture PASS, validate-harness 100/100, 206 secrets OK, 295 JS syntax OK, 13/13 zero-trust, 266/266 unit tests across 109 suites PASS, vite build 1575 modules PASS)`.
+- [x] `node --test tests/sales/counter-sales-pending-balance-segregation.test.js tests/sales/pending-balance-stand-pickup-visibility.test.js tests/sales/daily-shift-closing-rollover.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js tests/adversarial/surgery-056-permanent-pos-and-pickup-accounting.test.js tests/adversarial/surgery-058-accounting-transparency-and-breakdown.test.js` -> `Exit code 0 (77/77 PASS across 26 suites in 542.13ms)`.
+- [x] `npm run harness:check` -> `status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 38.49s (check-architecture PASS, validate-harness 100/100, 206 secrets OK, 295 JS syntax OK, 13/13 zero-trust, 266/266 unit tests across 109 suites PASS, vite build 1575 modules PASS)`.
 - [x] `bash ./init.sh` -> `Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS)`.
 - [x] `bash scripts/check-architecture.sh` -> `Exit code 0 (0 violations)`.
 - [x] `node scripts/validate-harness.mjs --min-score 100` -> `Overall: 100/100 (25/25 PASS, WIP = 0 <= 1, sequential DAG valid)`.
 
 ## Notes for Next Session
-1. Todas las tareas declaradas en `feature_list.json` (`feat-000..033`) están en estado `"done"` y verificadas con `Overall: 100/100`.
+1. Todas las tareas declaradas en `feature_list.json` (`feat-000..034`) están en estado `"done"` y verificadas con `Overall: 100/100`.

@@ -1031,7 +1031,7 @@
       "area": "pos-stand-shared-daily-sales-visibility",
       "user_visible_behavior": "Al bajar al listado 'Ventas de Hoy' en Nueva Venta dentro de un evento ferial, cualquier vendedor del stand ve todas las ventas cobradas ese día en ese mismo evento (incluyendo las registradas por sus compañeros, con el nombre del vendedor visible y protegidas como solo lectura si son de otro vendedor) para verificar el stock vendido, sin mezclarse jamás con ventas de otros eventos ni con ventas de redes sociales.",
       "priority": "P1",
-      "status": "not-started",
+      "status": "done",
       "dependencies": [
         "feat-033"
       ],
@@ -1049,7 +1049,7 @@
         "node scripts/validate-harness.mjs --min-score 100",
         "npm run harness:check"
       ],
-      "evidence": "",
+      "evidence": "node --test tests/sales/counter-sales-pending-balance-segregation.test.js tests/sales/pending-balance-stand-pickup-visibility.test.js tests/sales/daily-shift-closing-rollover.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js tests/adversarial/surgery-056-permanent-pos-and-pickup-accounting.test.js tests/adversarial/surgery-058-accounting-transparency-and-breakdown.test.js -> Exit code 0 (77/77 PASS across 26 suites in 542.13ms: partitionEventSalesForPos shares all same-event daily counter sales and settled stand pickups across all VENDEDOR users of the same event while strictly excluding other events, unsettled online/redes sales and balanceDue > 0 orders, pendingSales isolation intact, didSellerCollectStandBalance preserved, canUserEditStandSale enforces owner/SUPER_ADMIN edit guard, RecentSalesList passes currentUser & isSuperAdmin, RecentSaleRow renders seller.fullName badge and neutral 'Solo lectura' for colleague sales, line caps verified: counterSalesFilter.js 159L<=180L, RecentSalesList.jsx 234L<=240L, RecentSaleRow.jsx 254L<=260L, 0 CRLF); npm run harness:check -> status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 38.49s (check-architecture PASS, validate-harness 100/100, 206 secrets OK, 295 JS syntax OK, 13/13 zero-trust, 266/266 unit tests across 109 suites PASS, vite build 1575 modules PASS); bash ./init.sh -> Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS); bash scripts/check-architecture.sh -> Exit code 0; node scripts/validate-harness.mjs --min-score 100 -> Overall: 100/100 (25/25 PASS); 0 backend/schema changes, 0 CRLF.",
       "notes": "SEGURIDAD DE DATOS Y ARQUITECTURA: 0 cambios en backend (getEventSalesList ya devuelve todas las ventas del evento del día con seller.fullName, requireEventAccess ya aísla por assignedEventId y updateSaleTransaction ya protege con 403 ventas de otros vendedores), 0 cambios en prisma/schema.prisma, 0 riesgo sobre datos de ventas. Guardarraíles estrictos: src/components/sales/RecentSaleRow.jsx <= 260L (techo auditado por m4-closing-immutability-thumbnails.test.js línea 230), src/utils/counterSalesFilter.js <= 180L, src/components/RecentSalesList.jsx <= 240L; preservar isSaleEditableInOpenShift(sale, standEventId) y '↪ Jornada siguiente' (daily-shift-closing-rollover.test.js), ImageIcon (m4), min-h-[44px] (val005), sanitización 'undefined' (surgery-056), pagos/envío/descuento (surgery-058), 'Ventas de Hoy ({defaultSales.length})' sin pestaña 'Todas', y 0 CRLF."
     }
   ]

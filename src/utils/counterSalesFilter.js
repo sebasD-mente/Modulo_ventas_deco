@@ -49,11 +49,17 @@ export function didSellerCollectStandBalance(sale, user) {
   return true;
 }
 
+export function canUserEditStandSale(sale, { user = null, isSuperAdmin = false } = {}) {
+  if (isSuperAdmin) return true;
+  if (!user?.id || !sale?.sellerId) return true;
+  return sale.sellerId === user.id;
+}
+
 /**
  * Separa estrictamente las ventas de un punto de venta en:
- * - defaultSales: ventas cobradas en mostrador (propias del vendedor + saldos remotos liquidados por ese vendedor).
- *   En stands físicos JAMÁS incluye ventas con balanceDue > 0.
- * - pendingSales: órdenes con saldo pendiente (balanceDue > 0) asignadas para entrega en ese punto de venta.
+ * - defaultSales: todas las ventas cobradas hoy en este mismo evento (mostrador de cualquier vendedor del stand + saldos remotos liquidados en este stand).
+ *   En stands físicos JAMÁS incluye ventas de otros eventos, ventas de redes no liquidadas aquí ni órdenes con balanceDue > 0.
+ * - pendingSales: órdenes con saldo pendiente (balanceDue > 0) asignadas explícitamente para entrega en ese punto de venta.
  */
 export function partitionEventSalesForPos({
   sales = [],
@@ -62,9 +68,11 @@ export function partitionEventSalesForPos({
   isVendedor = false,
   isSuperAdmin = false,
 } = {}) {
+  void user;
+  void isVendedor;
+  void isSuperAdmin;
   const list = Array.isArray(sales) ? sales.filter((s) => s && s.status !== 'ANULADA') : [];
   const isStandPos = isPhysicalStandEvent(eventId);
-  const isCounterSellerOnly = Boolean(isStandPos && isVendedor && !isSuperAdmin);
 
   const pendingSales = list.filter((s) => {
     if (Number(s.balanceDue || 0) <= 0) return false;
@@ -86,22 +94,13 @@ export function partitionEventSalesForPos({
     const isRemoteOrder = s.orderType === 'REDES_PERSONALIZADO' || (s.eventId && s.eventId !== eventId);
 
     if (!isRemoteOrder) {
-      if (s.eventId && s.eventId !== eventId) return false;
-      if (isCounterSellerOnly && user?.id && s.sellerId) {
-        return s.sellerId === user.id;
-      }
-      return true;
+      return !s.eventId || s.eventId === eventId;
     }
 
     if (s.pickupEventId && s.pickupEventId !== eventId) return false;
     const standPayments = extractStandBalancePayments(s);
     const collectedInStand = Number(s.standCollectedAmount || 0) > 0 || standPayments.length > 0;
-    if (!collectedInStand) return false;
-
-    if (isCounterSellerOnly) {
-      return didSellerCollectStandBalance(s, user);
-    }
-    return true;
+    return collectedInStand;
   });
 
   return {

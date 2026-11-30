@@ -195,6 +195,8 @@ export default function RecentSalesList({ eventId, refreshTrigger, onSaleUpdated
               key={sale.id}
               sale={sale}
               standEventId={isStandPos ? eventId : null}
+              currentUser={user}
+              isSuperAdmin={isSuperAdmin}
               onEdit={setEditingSale}
               onBalancePayment={setBalancePayingSale}
               onShareWhatsApp={setSharingSale}

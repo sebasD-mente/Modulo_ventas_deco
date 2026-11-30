@@ -1,6 +1,6 @@
 import React from 'react';
 import { Clock, Edit, CreditCard, Smartphone, Banknote, Image as ImageIcon, AlertTriangle } from 'lucide-react';
-import { resolveStandSaleDisplay } from '../../utils/counterSalesFilter.js';
+import { resolveStandSaleDisplay, canUserEditStandSale } from '../../utils/counterSalesFilter.js';
 
 function isSaleFromToday(dateStr) {
   if (!dateStr) return false;
@@ -85,15 +85,10 @@ function renderPaymentBadges(sale, hasBalance, overridePayments = null, isStandB
   );
 }
 
-export default function RecentSaleRow({ sale, standEventId = null, onEdit, onBalancePayment, onShareWhatsApp }) {
-  const {
-    hasBalance,
-    isStandBalanceCollection,
-    displayedAmount,
-    previousDepositAmount,
-    displayedPayments,
-    displayedTimestamp,
-  } = resolveStandSaleDisplay(sale, standEventId);
+export default function RecentSaleRow({ sale, standEventId = null, currentUser = null, isSuperAdmin = false, onEdit, onBalancePayment, onShareWhatsApp }) {
+  const { hasBalance, isStandBalanceCollection, displayedAmount, previousDepositAmount, displayedPayments, displayedTimestamp } = resolveStandSaleDisplay(sale, standEventId);
+  const isOpenShift = isSaleEditableInOpenShift(sale, standEventId);
+  const canEditSale = isOpenShift && canUserEditStandSale(sale, { user: currentUser, isSuperAdmin });
 
   return (
     <div className="p-3.5 rounded-2xl bg-black border border-neutral-800 hover:border-neutral-700 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
@@ -105,6 +100,11 @@ export default function RecentSaleRow({ sale, standEventId = null, onEdit, onBal
             {formatSaleTime(displayedTimestamp)}
           </span>
           {renderPaymentBadges(sale, hasBalance, displayedPayments, isStandBalanceCollection)}
+          {sale.seller?.fullName && (
+            <span className="text-[10px] text-neutral-300 bg-neutral-900 border border-neutral-800 px-2 py-0.5 rounded font-semibold truncate max-w-[140px]" title={`Vendido por ${sale.seller.fullName}`}>
+              Vendedor: {sale.seller.fullName}
+            </span>
+          )}
           {sale.orderType === 'REDES_PERSONALIZADO' && (
             <span className="px-2 py-0.5 rounded-full bg-purple-500/10 border border-purple-500/30 text-purple-400 font-bold text-[10px] flex items-center gap-1">
               📱 Redes
@@ -228,7 +228,7 @@ export default function RecentSaleRow({ sale, standEventId = null, onEdit, onBal
           <span className="min-h-[44px] px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[11px] font-semibold flex items-center select-none" title="Saldo liquidado en mostrador">
             Liquidada
           </span>
-        ) : isSaleEditableInOpenShift(sale, standEventId) ? (
+        ) : canEditSale ? (
           <button
             type="button"
             onClick={() => onEdit(sale)}
@@ -238,6 +238,10 @@ export default function RecentSaleRow({ sale, standEventId = null, onEdit, onBal
             <Edit className="w-3.5 h-3.5" />
             <span>Editar</span>
           </button>
+        ) : isOpenShift ? (
+          <span className="min-h-[44px] px-2.5 py-1 rounded-xl bg-neutral-900 text-neutral-400 border border-neutral-800 text-[11px] font-semibold flex items-center select-none" title="Venta registrada por otro vendedor del stand">
+            Solo lectura
+          </span>
         ) : (
           <span className="min-h-[44px] px-2.5 py-1 rounded-xl bg-neutral-900 text-neutral-500 border border-neutral-800 text-[11px] font-semibold flex items-center select-none" title="Las ventas de jornadas cerradas están archivadas y son inmutables">
             Cerrada
