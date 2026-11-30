@@ -15,11 +15,11 @@ process.env.SUPER_ADMIN_EMAILS = process.env.SUPER_ADMIN_EMAILS || 'superadmin@d
 
 import { prisma } from '../../server/config/prisma.js';
 import {
-  extractStandSearchKeywords,
   buildUnassignedStandPickupBranches,
   matchesUnassignedStandPickup,
+  enrichStandSale,
 } from '../../server/services/sales/standPickupFilterService.js';
-import { getEventSalesList } from '../../server/services/sales/saleKpiService.js';
+import { getEventSalesList, getGuatemalaDayRange } from '../../server/services/sales/saleKpiService.js';
 import { requireEventAccess } from '../../server/middleware/authMiddleware.js';
 import { registerBalancePayment } from '../../server/services/sales/remoteSaleService.js';
 import { updateOrderDeliveryRecord } from '../../server/services/sales/orderTrackingService.js';
@@ -28,51 +28,14 @@ import {
   resolveRemoteStandPickup,
 } from '../../src/utils/counterSalesFilter.js';
 
-describe('⏳ Visibilidad Completa de Pedidos de Redes con Saldo en Stand ("Interfer") y Canal Digital (feat-032)', () => {
-  describe('1. Extracción de Keywords de Stand y Ramas Prisma para Pedidos sin pickupEventId (standPickupFilterService)', () => {
-    it('1.1. Extrae palabras clave distintivas como "interfer" ignorando stopwords genéricas', () => {
-      const kw1 = extractStandSearchKeywords({
-        id: 'cm-evt-interfer-2026',
-        name: 'Feria Interfer 2026',
-        location: 'Parque de la Industria, Zona 9',
-      });
-      assert.deepStrictEqual(kw1, ['interfer']);
-
-      const kw2 = extractStandSearchKeywords({
-        id: 'evt-feria-cayala',
-        name: 'Stand Feria Cayalá',
-        location: 'Ciudad Cayalá, Zona 16',
-      });
-      assert.ok(kw2.includes('cayala'), 'Debe incluir forma sin tilde "cayala"');
-      assert.ok(kw2.includes('cayalá'), 'Debe incluir forma con tilde "cayalá"');
+describe('🔒 Aislamiento Estricto de Pedidos con Saldo en Stands Feriales por pickupEventId === eventId (feat-033)', () => {
+  describe('1. Cero Ramas Comodín, Cero Heurísticas por Texto y Cero Hidratación Artificial (standPickupFilterService)', () => {
+    it('1.1. buildUnassignedStandPickupBranches retorna siempre [] sin ramas pickupEventId: null ni búsqueda por texto', () => {
+      assert.deepStrictEqual(buildUnassignedStandPickupBranches(['interfer']), []);
+      assert.deepStrictEqual(buildUnassignedStandPickupBranches(), []);
     });
 
-    it('1.2. Construye ramas Prisma where.OR para pedidos REDES_PERSONALIZADO con balanceDue > 0 y pickupEventId: null', () => {
-      const branches = buildUnassignedStandPickupBranches(['interfer']);
-      assert.ok(branches.length >= 5, 'Debe generar ramas por método/stand y por keyword en dirección, notas y courier');
-      assert.ok(
-        branches.every((b) => b.pickupEventId === null && b.orderType === 'REDES_PERSONALIZADO' && b.balanceDue?.gt === 0),
-        'Todas las ramas deben exigir pickupEventId: null, orderType: REDES_PERSONALIZADO y balanceDue > 0'
-      );
-      assert.ok(
-        branches.some((b) => b.customer?.deliveryAddress?.contains === 'interfer'),
-        'Debe buscar keyword en customer.deliveryAddress'
-      );
-      assert.ok(
-        branches.some((b) => b.notes?.contains === 'interfer'),
-        'Debe buscar keyword en notes'
-      );
-      assert.ok(
-        branches.some((b) => b.shippingCourier?.contains === 'interfer'),
-        'Debe buscar keyword en shippingCourier'
-      );
-      assert.ok(
-        branches.some((b) => Array.isArray(b.deliveryMethod?.in) && b.deliveryMethod.in.includes('PUNTO_VENTA')),
-        'Debe incluir pedidos con deliveryMethod PUNTO_VENTA o RETIRO_EVENTO'
-      );
-    });
-
-    it('1.3. matchesUnassignedStandPickup identifica pedidos de Interfer con pickupEventId: null y rechaza otros stands o pagados', () => {
+    it('1.2. matchesUnassignedStandPickup retorna siempre false para pedidos con pickupEventId: null', () => {
       assert.strictEqual(
         matchesUnassignedStandPickup(
           {
@@ -84,7 +47,7 @@ describe('⏳ Visibilidad Completa de Pedidos de Redes con Saldo en Stand ("Inte
           },
           ['interfer']
         ),
-        true
+        false
       );
 
       assert.strictEqual(
@@ -94,46 +57,45 @@ describe('⏳ Visibilidad Completa de Pedidos de Redes con Saldo en Stand ("Inte
             orderType: 'REDES_PERSONALIZADO',
             balanceDue: 65,
             deliveryMethod: 'PUNTO_VENTA',
-            notes: 'Entrega en stand',
+            notes: 'Entrega en stand Interfer',
           },
           ['interfer']
         ),
-        true
+        false
       );
+    });
 
-      assert.strictEqual(
-        matchesUnassignedStandPickup(
-          {
-            pickupEventId: 'evt-feria-miraflores',
-            orderType: 'REDES_PERSONALIZADO',
-            balanceDue: 65,
-            customer: { deliveryAddress: 'Miraflores' },
-          },
-          ['interfer']
-        ),
-        false,
-        'No debe coincidir si ya tiene pickupEventId asignado a otro stand'
-      );
+    it('1.3. enrichStandSale jamás hidrata ni sobrescribe pickupEventId cuando viene en null en un pedido con saldo pendiente', () => {
+      const unassignedSale = {
+        id: 'sale-null-pickup',
+        saleNumber: 'REDE-0199',
+        eventId: 'evt-ventas-redes-online',
+        pickupEventId: null,
+        orderType: 'REDES_PERSONALIZADO',
+        balanceDue: 100,
+      };
+      const enriched = enrichStandSale(unassignedSale, {
+        isStand: true,
+        eventId: 'evt-interfer',
+        dayWindow: null,
+        collectorBySaleId: new Map(),
+        getGuatemalaDayRange,
+      });
+      assert.strictEqual(enriched.pickupEventId, null, 'No debe inyectar pickupEventId artificialmente');
     });
   });
 
-  describe('2. Backend getEventSalesList: Visibilidad en Stand "Interfer" y en Canal Digital sin truncar días previos', () => {
-    it('2.1. En el stand "Interfer" con parámetro date, preserva where.OR[0..2], agrega ramas para pickupEventId: null e hidrata pickupEventId', async () => {
-      const origEventFindUnique = prisma.event.findUnique;
+  describe('2. Backend getEventSalesList y Frontend partitionEventSalesForPos: Aislamiento Estricto en Stand y Visibilidad en Canal Digital', () => {
+    it('2.1. En el stand "Interfer" con parámetro date, where.OR tiene EXACTAMENTE 3 ramas y partitionEventSalesForPos excluye pickupEventId: null y otros stands', async () => {
       const origCashFindFirst = prisma.cashClosing.findFirst;
       const origSaleCount = prisma.sale.count;
       const origSaleFindMany = prisma.sale.findMany;
 
       let capturedWhere = null;
-      prisma.event.findUnique = async () => ({
-        id: 'evt-interfer',
-        name: 'Feria Interfer',
-        location: 'Parque de la Industria',
-      });
       prisma.cashClosing.findFirst = async () => null;
       prisma.sale.count = async ({ where }) => {
         capturedWhere = where;
-        return 3;
+        return 1;
       };
       prisma.sale.findMany = async () => [
         {
@@ -147,38 +109,8 @@ describe('⏳ Visibilidad Completa de Pedidos de Redes con Saldo en Stand ("Inte
           depositAmount: 65,
           balanceDue: 65,
           createdAt: '2026-11-27T16:00:00.000Z',
-          customer: { fullName: 'Cliente 1', deliveryAddress: 'Interfer' },
+          customer: { fullName: 'Cliente Interfer', deliveryAddress: 'Interfer' },
           payments: [{ id: 'p1', method: 'TRANSFERENCIA', amount: 65 }],
-          items: [],
-        },
-        {
-          id: 'sale-address-interfer-null-pickup',
-          saleNumber: 'REDE-0102',
-          eventId: 'evt-ventas-redes-online',
-          pickupEventId: null,
-          orderType: 'REDES_PERSONALIZADO',
-          deliveryMethod: 'ENVIO_COURIER',
-          totalAmount: 195,
-          depositAmount: 95,
-          balanceDue: 100,
-          createdAt: '2026-11-28T14:00:00.000Z',
-          customer: { fullName: 'Cliente 2', deliveryAddress: 'Interfer Zona 9' },
-          payments: [{ id: 'p2', method: 'TRANSFERENCIA', amount: 95 }],
-          items: [],
-        },
-        {
-          id: 'sale-punto-venta-null-pickup',
-          saleNumber: 'REDE-0103',
-          eventId: 'evt-ventas-redes-online',
-          pickupEventId: null,
-          orderType: 'REDES_PERSONALIZADO',
-          deliveryMethod: 'PUNTO_VENTA',
-          totalAmount: 125,
-          depositAmount: 50,
-          balanceDue: 75,
-          createdAt: '2026-11-29T11:00:00.000Z',
-          customer: { fullName: 'Cliente 3', deliveryAddress: 'Entrega en Stand' },
-          payments: [{ id: 'p3', method: 'TRANSFERENCIA', amount: 50 }],
           items: [],
         },
       ];
@@ -191,25 +123,70 @@ describe('⏳ Visibilidad Completa de Pedidos de Redes con Saldo en Stand ("Inte
         });
 
         assert.ok(Array.isArray(capturedWhere?.OR), 'Debe construir where.OR para el stand Interfer');
+        assert.strictEqual(
+          capturedWhere.OR.length,
+          3,
+          'where.OR para un stand físico debe tener EXACTAMENTE 3 ramas estrictas (sin comodines ni heurísticas)'
+        );
+        assert.strictEqual(capturedWhere.OR[0].eventId, 'evt-interfer');
         assert.deepStrictEqual(
           capturedWhere.OR[1],
           { pickupEventId: 'evt-interfer', balanceDue: { gt: 0 } },
           'where.OR[1] debe preservar el contrato { pickupEventId: eventId, balanceDue: { gt: 0 } }'
         );
+        assert.strictEqual(capturedWhere.OR[2].pickupEventId, 'evt-interfer');
         assert.strictEqual(capturedWhere.OR[2].balanceDue?.lte, 0, 'where.OR[2] debe preservar balanceDue <= 0');
-        assert.ok(
-          capturedWhere.OR.some((b) => b.pickupEventId === null && b.customer?.deliveryAddress?.contains === 'interfer'),
-          'where.OR debe incluir búsqueda de "interfer" en customer.deliveryAddress para pedidos con pickupEventId: null'
+        assert.strictEqual(
+          capturedWhere.OR.some((b) => b.pickupEventId === null || b.deliveryMethod || b.customer || b.notes || b.shippingCourier),
+          false,
+          'Jamás debe incluir ramas de pickupEventId: null, PUNTO_VENTA ni búsqueda de texto en dirección/notas/courier'
         );
 
-        assert.strictEqual(res.sales.length, 3);
-        assert.ok(
-          res.sales.every((s) => s.pickupEventId === 'evt-interfer'),
-          'Todos los pedidos con saldo retornados para el stand deben quedar hidratados con pickupEventId = evt-interfer'
-        );
+        assert.strictEqual(res.sales.length, 1);
+        assert.strictEqual(res.sales[0].pickupEventId, 'evt-interfer');
+
+        // Doble defensa frontend: mezclar explícitamente pedidos de courier/PUNTO_VENTA con pickupEventId: null y de otro stand
+        const mixedInput = [
+          ...res.sales,
+          {
+            id: 'sale-courier-null-pickup',
+            saleNumber: 'REDE-0102',
+            eventId: 'evt-ventas-redes-online',
+            pickupEventId: null,
+            orderType: 'REDES_PERSONALIZADO',
+            deliveryMethod: 'ENVIO_COURIER',
+            totalAmount: 195,
+            depositAmount: 95,
+            balanceDue: 100,
+            customer: { fullName: 'Cliente Courier', deliveryAddress: 'Interfer Zona 9' },
+          },
+          {
+            id: 'sale-punto-venta-null-pickup',
+            saleNumber: 'REDE-0103',
+            eventId: 'evt-ventas-redes-online',
+            pickupEventId: null,
+            orderType: 'REDES_PERSONALIZADO',
+            deliveryMethod: 'PUNTO_VENTA',
+            totalAmount: 125,
+            depositAmount: 50,
+            balanceDue: 75,
+            customer: { fullName: 'Cliente Punto Venta', deliveryAddress: 'Entrega en Stand' },
+          },
+          {
+            id: 'sale-other-stand',
+            saleNumber: 'REDE-0104',
+            eventId: 'evt-ventas-redes-online',
+            pickupEventId: 'evt-feria-miraflores',
+            orderType: 'REDES_PERSONALIZADO',
+            deliveryMethod: 'RETIRO_EVENTO',
+            totalAmount: 150,
+            depositAmount: 50,
+            balanceDue: 100,
+          },
+        ];
 
         const partitioned = partitionEventSalesForPos({
-          sales: res.sales,
+          sales: mixedInput,
           eventId: 'evt-interfer',
           user: { id: 'usr-stand-1', fullName: 'Vendedor Interfer', role: 'VENDEDOR' },
           isVendedor: true,
@@ -218,18 +195,17 @@ describe('⏳ Visibilidad Completa de Pedidos de Redes con Saldo en Stand ("Inte
         assert.strictEqual(partitioned.defaultSales.length, 0, 'Ventas de Hoy no debe mezclar pedidos con saldo pendiente');
         assert.deepStrictEqual(
           partitioned.pendingSales.map((s) => s.saleNumber),
-          ['REDE-0103', 'REDE-0102', 'REDE-0101'],
-          'Los 3 pedidos con saldo para Interfer deben aparecer en la pestaña ⏳ Con Saldo'
+          ['REDE-0101'],
+          'En Interfer solo debe aparecer el pedido con pickupEventId === evt-interfer (excluyendo pickupEventId: null y otros stands)'
         );
       } finally {
-        prisma.event.findUnique = origEventFindUnique;
         prisma.cashClosing.findFirst = origCashFindFirst;
         prisma.sale.count = origSaleCount;
         prisma.sale.findMany = origSaleFindMany;
       }
     });
 
-    it('2.2. En evt-ventas-redes-online con parámetro date, incluye pedidos con saldo de días anteriores en ⏳ Con Saldo sin inflar Ventas de Hoy', async () => {
+    it('2.2. En evt-ventas-redes-online con parámetro date, conserva pedidos con saldo de días anteriores en ⏳ Con Saldo sin inflar Ventas de Hoy', async () => {
       const origSaleCount = prisma.sale.count;
       const origSaleFindMany = prisma.sale.findMany;
 
@@ -256,7 +232,7 @@ describe('⏳ Visibilidad Completa de Pedidos de Redes con Saldo en Stand ("Inte
           id: 'sale-redes-yesterday-pending',
           saleNumber: 'REDE-0201',
           eventId: 'evt-ventas-redes-online',
-          pickupEventId: 'evt-interfer',
+          pickupEventId: null,
           orderType: 'REDES_PERSONALIZADO',
           totalAmount: 200,
           depositAmount: 100,
@@ -307,14 +283,34 @@ describe('⏳ Visibilidad Completa de Pedidos de Redes con Saldo en Stand ("Inte
     });
   });
 
-  describe('3. Auto-Resolución de Stand en Formulario de Redes, Cobro de Saldo en Stand y Selección en Seguimiento', () => {
+  describe('3. Asignación Explícita de Stand, Autorización Estricta en Middleware y Selector en Seguimiento', () => {
     const activeStands = [
       { id: 'evt-interfer', name: 'Feria Interfer', location: 'Parque de la Industria', status: 'ACTIVO' },
       { id: 'evt-cayala', name: 'Feria Cayalá', location: 'Ciudad Cayalá', status: 'ACTIVO' },
     ];
 
-    it('3.1. resolveRemoteStandPickup asigna pickupEventId en RETIRO_EVENTO, PUNTO_VENTA y cuando la dirección/notas dice "Interfer" con flete Q0', () => {
-      // Caso A: Botón "Punto de Venta" seleccionado
+    it('3.1. resolveRemoteStandPickup solo asigna pickupEventId en RETIRO_EVENTO explícito y devuelve null en PUNTO_VENTA y ENVIO_COURIER', () => {
+      // Caso A: Retiro en Stand con evento seleccionado explícitamente
+      const explicitStandRes = resolveRemoteStandPickup({
+        deliveryMethod: 'RETIRO_EVENTO',
+        pickupEventId: 'evt-interfer',
+        eventId: 'evt-ventas-redes-online',
+        availablePickupEvents: activeStands,
+      });
+      assert.strictEqual(explicitStandRes.effectiveDeliveryMethod, 'RETIRO_EVENTO');
+      assert.strictEqual(explicitStandRes.effectivePickupEventId, 'evt-interfer');
+
+      // Caso B: Retiro en Stand sin seleccionar stand (jamás adivina availablePickupEvents[0])
+      const missingStandRes = resolveRemoteStandPickup({
+        deliveryMethod: 'RETIRO_EVENTO',
+        pickupEventId: '',
+        eventId: 'evt-ventas-redes-online',
+        availablePickupEvents: activeStands,
+      });
+      assert.strictEqual(missingStandRes.effectiveDeliveryMethod, 'RETIRO_EVENTO');
+      assert.strictEqual(missingStandRes.effectivePickupEventId, null);
+
+      // Caso C: Botón "Punto de Venta" JAMÁS se auto-asigna a un evento ferial
       const puntoVentaRes = resolveRemoteStandPickup({
         deliveryMethod: 'PUNTO_VENTA',
         pickupEventId: 'evt-interfer',
@@ -325,66 +321,88 @@ describe('⏳ Visibilidad Completa de Pedidos de Redes con Saldo en Stand ("Inte
         shippingCost: 0,
       });
       assert.strictEqual(puntoVentaRes.effectiveDeliveryMethod, 'PUNTO_VENTA');
-      assert.strictEqual(puntoVentaRes.effectivePickupEventId, 'evt-interfer');
+      assert.strictEqual(puntoVentaRes.effectivePickupEventId, null);
 
-      // Caso B: Vendedor dejó "Envío por Courier" (flete Q0) pero escribió "Interfer" en Dirección de Entrega
-      const addressInterferRes = resolveRemoteStandPickup({
-        deliveryMethod: 'ENVIO_COURIER',
-        pickupEventId: '',
-        eventId: 'evt-ventas-redes-online',
-        availablePickupEvents: activeStands,
-        deliveryAddress: 'Recoge en stand de Interfer',
-        notes: '',
-        shippingCost: 0,
-      });
-      assert.strictEqual(addressInterferRes.effectiveDeliveryMethod, 'RETIRO_EVENTO');
-      assert.strictEqual(addressInterferRes.effectivePickupEventId, 'evt-interfer');
-
-      // Caso C: Envío real por Guatex con costo de flete > 0 a domicilio
-      const realCourierRes = resolveRemoteStandPickup({
+      // Caso D: Envío por Courier con flete Q0 y dirección mencionando "Interfer" JAMÁS se reasigna silenciosamente
+      const courierZeroRes = resolveRemoteStandPickup({
         deliveryMethod: 'ENVIO_COURIER',
         pickupEventId: 'evt-interfer',
         eventId: 'evt-ventas-redes-online',
         availablePickupEvents: activeStands,
-        deliveryAddress: '7a Avenida 12-34 Zona 10 Ciudad de Guatemala',
-        notes: '',
-        shippingCost: 35,
+        deliveryAddress: 'Recoge en stand de Interfer',
+        notes: 'Interfer',
+        shippingCost: 0,
       });
-      assert.strictEqual(realCourierRes.effectiveDeliveryMethod, 'ENVIO_COURIER');
-      assert.strictEqual(realCourierRes.effectivePickupEventId, null);
+      assert.strictEqual(courierZeroRes.effectiveDeliveryMethod, 'ENVIO_COURIER');
+      assert.strictEqual(courierZeroRes.effectivePickupEventId, null);
     });
 
-    it('3.2. requireEventAccess autoriza al VENDEDOR de Interfer a cobrar el saldo de un pedido REDES_PERSONALIZADO con pickupEventId: null y registerBalancePayment lo vincula a Interfer', async () => {
+    it('3.2. requireEventAccess rechaza con HTTP 403 pedidos REDES_PERSONALIZADO con pickupEventId: null y autoriza únicamente cuando pickupEventId === assignedEventId', async () => {
       const origFindFirst = prisma.sale.findFirst;
-      prisma.sale.findFirst = async () => ({
-        eventId: 'evt-ventas-redes-online',
-        pickupEventId: null,
-        sellerId: 'usr-redes-1',
-        orderType: 'REDES_PERSONALIZADO',
-      });
 
       try {
+        // Caso 1: Pedido con pickupEventId: null -> RECHAZADO con 403
+        prisma.sale.findFirst = async () => ({
+          eventId: 'evt-ventas-redes-online',
+          pickupEventId: null,
+          sellerId: 'usr-redes-1',
+        });
+
+        let statusCode = null;
         let nextCalled = false;
-        const req = {
+        const reqNull = {
           user: { id: 'usr-vendedor-interfer', role: 'VENDEDOR', roles: ['VENDEDOR'], assignedEventId: 'evt-interfer' },
           tenantId: 'tenant-1',
-          params: { id: 'sale-unassigned-interfer' },
+          params: { id: 'sale-unassigned-null' },
           body: {},
           query: {},
         };
-        const res = {
-          status: () => ({ json: () => {} }),
+        const resNull = {
+          status(code) {
+            statusCode = code;
+            return { json: () => {} };
+          },
         };
 
-        await requireEventAccess(req, res, () => {
+        await requireEventAccess(reqNull, resNull, () => {
           nextCalled = true;
         });
-        assert.strictEqual(nextCalled, true, 'requireEventAccess debe autorizar el cobro de saldo en stand para pedidos REDES_PERSONALIZADO con pickupEventId: null');
+        assert.strictEqual(statusCode, 403, 'Debe rechazar con HTTP 403 el acceso del vendedor de stand a pedidos con pickupEventId: null');
+        assert.strictEqual(nextCalled, false, 'No debe llamar a next() para pedidos con pickupEventId: null');
+
+        // Caso 2: Pedido asignado explícitamente a evt-interfer -> AUTORIZADO
+        prisma.sale.findFirst = async () => ({
+          eventId: 'evt-ventas-redes-online',
+          pickupEventId: 'evt-interfer',
+          sellerId: 'usr-redes-1',
+        });
+
+        let allowedStatus = null;
+        let allowedNext = false;
+        const reqAssigned = {
+          user: { id: 'usr-vendedor-interfer', role: 'VENDEDOR', roles: ['VENDEDOR'], assignedEventId: 'evt-interfer' },
+          tenantId: 'tenant-1',
+          params: { id: 'sale-assigned-interfer' },
+          body: {},
+          query: {},
+        };
+        const resAssigned = {
+          status(code) {
+            allowedStatus = code;
+            return { json: () => {} };
+          },
+        };
+
+        await requireEventAccess(reqAssigned, resAssigned, () => {
+          allowedNext = true;
+        });
+        assert.strictEqual(allowedStatus, null);
+        assert.strictEqual(allowedNext, true, 'Debe autorizar cuando sale.pickupEventId === req.user.assignedEventId');
       } finally {
         prisma.sale.findFirst = origFindFirst;
       }
 
-      let updatedPickupEventId = null;
+      // Cobro de saldo de un pedido asignado explícitamente a evt-interfer sigue funcionando al 100%
       const mockTx = {
         salePayment: {
           findUnique: async () => null,
@@ -392,28 +410,26 @@ describe('⏳ Visibilidad Completa de Pedidos de Redes con Saldo en Stand ("Inte
         },
         sale: {
           findFirst: async () => ({
-            id: 'sale-unassigned-interfer',
+            id: 'sale-assigned-interfer',
             tenantId: 'tenant-1',
-            saleNumber: 'REDE-0102',
+            saleNumber: 'REDE-0101',
             status: 'EN_PROCESO',
             paymentStatus: 'ANTICIPO_PAGADO',
             orderType: 'REDES_PERSONALIZADO',
             eventId: 'evt-ventas-redes-online',
-            pickupEventId: null,
+            pickupEventId: 'evt-interfer',
             totalAmount: 195,
             depositAmount: 95,
             balanceDue: 100,
             notes: null,
           }),
-          updateMany: async ({ data }) => {
-            updatedPickupEventId = data.pickupEventId;
-            return { count: 1 };
-          },
+          updateMany: async () => ({ count: 1 }),
           update: async ({ data }) => ({
-            id: 'sale-unassigned-interfer',
-            saleNumber: 'REDE-0102',
+            id: 'sale-assigned-interfer',
+            saleNumber: 'REDE-0101',
             orderType: 'REDES_PERSONALIZADO',
             eventId: 'evt-ventas-redes-online',
+            pickupEventId: 'evt-interfer',
             ...data,
             items: [],
             payments: [{ id: 'p-sal', method: 'EFECTIVO', amount: 100, reference: '[SALDO]' }],
@@ -429,7 +445,7 @@ describe('⏳ Visibilidad Completa de Pedidos de Redes con Saldo en Stand ("Inte
 
       const settled = await registerBalancePayment({
         tenantId: 'tenant-1',
-        saleId: 'sale-unassigned-interfer',
+        saleId: 'sale-assigned-interfer',
         sellerId: 'usr-vendedor-interfer',
         userRole: 'VENDEDOR',
         assignedEventId: 'evt-interfer',
@@ -437,13 +453,12 @@ describe('⏳ Visibilidad Completa de Pedidos de Redes con Saldo en Stand ("Inte
         tx: mockTx,
       });
 
-      assert.strictEqual(updatedPickupEventId, 'evt-interfer', 'Al cobrar el saldo en el stand, debe vincular pickupEventId = evt-interfer');
       assert.strictEqual(settled.pickupEventId, 'evt-interfer');
       assert.strictEqual(settled.balanceDue, 0);
       assert.strictEqual(settled.standCollectedAmount, 100);
     });
 
-    it('3.3. updateOrderDeliveryRecord asigna pickupEventId y deliveryMethod RETIRO_EVENTO al elegir "Entrega en Stand"', async () => {
+    it('3.3. updateOrderDeliveryRecord conserva la asignación explícita de pickupEventId y RETIRO_EVENTO al elegir "Entrega en Stand"', async () => {
       const origSaleFindFirst = prisma.sale.findFirst;
       const origSaleUpdate = prisma.sale.update;
       const origEventFindFirst = prisma.event.findFirst;

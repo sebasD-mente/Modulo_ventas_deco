@@ -4,10 +4,9 @@ Este documento materializa la **Observabilidad de Proceso (Antes de Codificar)**
 
 ---
 
-## Estado Actual del Contrato (`WIP = 0` — `feat-033` Declarada en `not-started`)
-- **Última tarea certificada:** `feat-032` (`done`, P0 — desplegada en `528a070`).
-- **Siguiente tarea lista para ejecutar (`not-started`, P0):**
-  - **`feat-033`**: Aislamiento Estricto de Ventas con Saldo Pendiente en Stands Feriales (Únicamente Pedidos Asignados Explícitamente a Ese Evento).
+## Estado Actual del Contrato (`WIP = 0` — `feat-033` Completada y Certificada en `done`)
+- **Última tarea certificada:** `feat-033` (`done`, P0 — Aislamiento Estricto de Ventas con Saldo Pendiente en Stands Feriales por `pickupEventId === eventId`).
+- **Estado de la cola:** Todas las tareas (`feat-000..033`) en `done` (`Overall: 100/100`, `HARNESS_PASS`).
 
 ---
 

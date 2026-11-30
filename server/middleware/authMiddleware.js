@@ -178,18 +178,20 @@ export async function requireEventAccess(req, res, next) {
       try {
         const sale = await prisma.sale.findFirst({
           where: { id: req.params.id, tenantId: req.tenantId },
-          select: { eventId: true, pickupEventId: true, sellerId: true, orderType: true },
+          select: { eventId: true, pickupEventId: true, sellerId: true },
         });
-        if (
-          sale &&
-          (
+        if (sale) {
+          if (
             sale.eventId === req.user.assignedEventId ||
             sale.pickupEventId === req.user.assignedEventId ||
-            sale.sellerId === req.user.id ||
-            (!sale.pickupEventId && sale.orderType === 'REDES_PERSONALIZADO')
-          )
-        ) {
-          return next();
+            sale.sellerId === req.user.id
+          ) {
+            return next();
+          }
+          return res.status(403).json({
+            success: false,
+            error: 'No tienes permiso para acceder o registrar ventas en este evento.',
+          });
         }
       } catch (_) {}
     }

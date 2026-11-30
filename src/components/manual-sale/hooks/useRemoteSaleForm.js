@@ -213,8 +213,8 @@ export function useRemoteSaleForm({ eventId, onSaleRegistered, cart }) {
       return false;
     }
     const { effectiveDeliveryMethod, effectivePickupEventId } = resolveRemoteStandPickup({
-      deliveryMethod, pickupEventId, eventId, availablePickupEvents,
-      deliveryAddress: customerData.deliveryAddress, notes: remoteSaleNotes, shippingCost: effectiveShippingCost,
+      deliveryMethod,
+      pickupEventId,
     });
     if (effectiveDeliveryMethod === 'ENVIO_COURIER' && (!customerData.deliveryAddress || customerData.deliveryAddress.trim().length < 5)) {
       setSubmitError('Para envío por Courier se requiere una dirección de entrega completa (mínimo 5 caracteres).');

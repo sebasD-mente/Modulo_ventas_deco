@@ -1,6 +1,5 @@
 import { prisma } from '../../config/prisma.js';
 import {
-  resolveStandPickupContext,
   enrichStandSale,
   buildEventSalesSummary,
 } from './standPickupFilterService.js';
@@ -359,17 +358,13 @@ export async function getEventSalesList({ tenantId, eventId, date = null, month 
 
   let dayWindow = null;
   if (date) {
-    const [resolvedWindow, pickupCtx] = await Promise.all([
-      resolveStandShiftWindow({ tenantId, eventId, date, forClosing: false, now }),
-      isStand ? resolveStandPickupContext({ tenantId, eventId }) : Promise.resolve(null),
-    ]);
-    dayWindow = resolvedWindow;
+    dayWindow = await resolveStandShiftWindow({ tenantId, eventId, date, forClosing: false, now });
     if (dayWindow) {
       if (isStand) {
         where.OR = [
           // 1. Ventas propias del stand dentro de la jornada contable activa
           { eventId, createdAt: dayWindow.createdAtFilter },
-          // 2. Pedidos remotos asignados a este stand con saldo pendiente (sin importar fecha de creación)
+          // 2. Pedidos remotos asignados explícitamente a este stand con saldo pendiente (sin importar fecha de creación)
           { pickupEventId: eventId, balanceDue: { gt: 0 } },
           // 3. Pedidos remotos liquidados en este stand con pagos [SALDO] en la jornada contable activa
           {
@@ -382,8 +377,6 @@ export async function getEventSalesList({ tenantId, eventId, date = null, month 
               },
             },
           },
-          // 4. Pedidos de redes con saldo pendiente y pickupEventId en null cuya dirección/notas/modalidad apuntan a este stand
-          ...(pickupCtx?.unassignedBranches || []),
         ];
       } else {
         where.OR = [

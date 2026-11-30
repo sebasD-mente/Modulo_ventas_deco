@@ -1,146 +1,15 @@
-import { prisma } from '../../config/prisma.js';
-
-const GENERIC_STAND_STOPWORDS = new Set([
-  'evt', 'feria', 'stand', 'evento', 'eventos', 'centro', 'comercial',
-  'guatemala', 'zona', 'ventas', 'venta', 'redes', 'sociales', 'linea',
-  'online', 'puesto', 'kiosco', 'local', 'plaza', 'ciudad', 'parque',
-  'industria', 'deko', 'deco', 'vintage', '2024', '2025', '2026', '2027', '2028',
-]);
-
-export function normalizeStandText(value) {
-  return String(value || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-}
-
 /**
- * Extrae palabras clave distintivas (>= 4 caracteres, sin stopwords genéricas)
- * a partir del nombre y ubicación del evento ferial (ej. "Feria Interfer" -> ["interfer"]).
+ * Helpers puros de enriquecimiento y resumen de ventas para stands feriales y canal digital.
+ * Política estricta (feat-033): un stand físico solo recibe pedidos asignados explícitamente
+ * con pickupEventId === eventId (cero heurísticas por texto ni ramas comodín para pickupEventId: null).
  */
-export function extractStandSearchKeywords(event) {
-  if (!event) return [];
-  const rawObj = typeof event === 'string' ? { name: event } : event;
-  const primaryText = `${rawObj.name || ''} ${rawObj.location || ''}`.trim();
-  const slugText = String(rawObj.id || '').startsWith('evt-') ? String(rawObj.id || '') : '';
-  const sourceText = `${primaryText} ${slugText}`.trim().toLowerCase();
-  if (!sourceText) return [];
 
-  const tokens = sourceText.match(/[a-z0-9áéíóúñü]+/gi) || [];
-  const keywords = new Set();
-
-  for (const rawToken of tokens) {
-    const lower = rawToken.toLowerCase();
-    const clean = normalizeStandText(lower);
-    if (clean.length < 4 || /^\d+$/.test(clean)) continue;
-    if (GENERIC_STAND_STOPWORDS.has(clean)) continue;
-    keywords.add(clean);
-    if (lower !== clean) {
-      keywords.add(lower);
-    }
-  }
-
-  return Array.from(keywords);
+export function buildUnassignedStandPickupBranches() {
+  return [];
 }
 
-/**
- * Construye las ramas adicionales de Prisma where.OR para recuperar pedidos
- * de redes sociales con saldo pendiente (balanceDue > 0) y pickupEventId: null
- * cuya dirección, notas, courier o modalidad apunten al stand activo.
- */
-export function buildUnassignedStandPickupBranches(standKeywords = []) {
-  const baseUnassigned = {
-    pickupEventId: null,
-    orderType: 'REDES_PERSONALIZADO',
-    balanceDue: { gt: 0 },
-  };
-
-  const branches = [
-    {
-      ...baseUnassigned,
-      deliveryMethod: { in: ['RETIRO_EVENTO', 'PUNTO_VENTA'] },
-    },
-    {
-      ...baseUnassigned,
-      shippingCourier: { contains: 'Stand', mode: 'insensitive' },
-    },
-  ];
-
-  for (const rawKw of standKeywords) {
-    const kw = String(rawKw || '').trim();
-    if (kw.length < 4) continue;
-    branches.push(
-      {
-        ...baseUnassigned,
-        customer: { deliveryAddress: { contains: kw, mode: 'insensitive' } },
-      },
-      {
-        ...baseUnassigned,
-        notes: { contains: kw, mode: 'insensitive' },
-      },
-      {
-        ...baseUnassigned,
-        shippingCourier: { contains: kw, mode: 'insensitive' },
-      }
-    );
-  }
-
-  return branches;
-}
-
-/**
- * Verifica en memoria si un pedido con saldo pendiente y pickupEventId === null
- * corresponde para retiro en el stand consultado.
- */
-export function matchesUnassignedStandPickup(sale, standKeywords = []) {
-  if (!sale || sale.pickupEventId) return false;
-  if (Number(sale.balanceDue || 0) <= 0) return false;
-  if (sale.orderType !== 'REDES_PERSONALIZADO') return false;
-
-  const haystack = normalizeStandText(
-    `${sale.customer?.deliveryAddress || ''} ${sale.notes || ''} ${sale.shippingCourier || ''}`
-  );
-  const normalizedKeywords = (standKeywords || []).map(normalizeStandText).filter((k) => k.length >= 4);
-
-  if (normalizedKeywords.some((kw) => haystack.includes(kw))) {
-    return true;
-  }
-
-  const isStandMethod =
-    sale.deliveryMethod === 'RETIRO_EVENTO' ||
-    sale.deliveryMethod === 'PUNTO_VENTA' ||
-    /\bstand\b/i.test(String(sale.shippingCourier || ''));
-
-  return isStandMethod;
-}
-
-export async function resolveStandPickupContext({ tenantId, eventId, client = prisma }) {
-  let standEvent = null;
-  if (eventId && eventId !== 'evt-ventas-redes-online' && client?.event) {
-    try {
-      if (typeof client.event.findUnique === 'function') {
-        standEvent = await client.event.findUnique({
-          where: { id: eventId },
-          select: { id: true, name: true, location: true },
-        });
-      } else if (typeof client.event.findFirst === 'function') {
-        standEvent = await client.event.findFirst({
-          where: { id: eventId, ...(tenantId ? { tenantId } : {}) },
-          select: { id: true, name: true, location: true },
-        });
-      }
-    } catch (_) {
-      standEvent = null;
-    }
-  }
-
-  const standKeywords = extractStandSearchKeywords(
-    standEvent ? { ...standEvent, id: eventId } : { id: eventId }
-  );
-  const unassignedBranches = buildUnassignedStandPickupBranches(standKeywords);
-
-  return { standEvent, standKeywords, unassignedBranches };
+export function matchesUnassignedStandPickup() {
+  return false;
 }
 
 export function enrichStandSale(s, { isStand, eventId, dayWindow, collectorBySaleId, getGuatemalaDayRange }) {
@@ -155,9 +24,6 @@ export function enrichStandSale(s, { isStand, eventId, dayWindow, collectorBySal
   }
 
   if (Number(s.balanceDue || 0) > 0) {
-    if (!s.pickupEventId && s.orderType === 'REDES_PERSONALIZADO') {
-      return { ...s, pickupEventId: eventId };
-    }
     return s;
   }
 

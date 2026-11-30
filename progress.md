@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-30 11:00
-**Session ID:** sesion-047 (Planificación en Solo-Lectura y Declaración de `feat-033`: Aislamiento Estricto de Pedidos con Saldo Pendiente en Stands Feriales por `pickupEventId === eventId`)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..032` en `done`; `feat-033` declarada en `not-started`)
+**Last Updated:** 2026-11-30 12:20
+**Session ID:** sesion-048 (Ejecución y Cierre de `feat-033`: Aislamiento Estricto de Pedidos con Saldo Pendiente en Stands Feriales por `pickupEventId === eventId`)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..033` en `done`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -141,11 +141,17 @@
   - Ampliado `requireEventAccess` en `server/middleware/authMiddleware.js` para autorizar al `VENDEDOR` del stand a cobrar el saldo de pedidos `REDES_PERSONALIZADO` con `pickupEventId === null` (que `registerBalancePayment` vincula atómicamente a `assignedEventId`).
   - Incorporado `resolveRemoteStandPickup` en `src/utils/counterSalesFilter.js` (Capa 1 `utils`) y conectado en `src/components/manual-sale/hooks/useRemoteSaleForm.js` (`327L <= 350L`) para conservar `pickupEventId` en `'RETIRO_EVENTO'` y `'PUNTO_VENTA'` y vincular automáticamente el stand cuando `customerData.deliveryAddress` o `remoteSaleNotes` mencione el nombre del stand con flete `Q0`; actualizados `src/components/orders/OrderDeliveryModal.jsx` (`268L <= 280L`), `server/services/sales/orderTrackingService.js` y `server/controllers/saleController.js` (`154L <= 160L`) para seleccionar y persistir `pickupEventId` al elegir `'Entrega en Stand'`, y creada la suite `tests/sales/pending-balance-stand-pickup-visibility.test.js` (`9/9 PASS`).
 
+- [x] **Aislamiento Estricto de Ventas con Saldo Pendiente en Stands Feriales por `pickupEventId === eventId` `feat-033` (`65/65` `pending-balance-stand-pickup` + `counter-sales` + `surgery-056` + `daily-shift-closing` + `m4` PASS, `266/266` unit tests PASS, `npm run harness:check` `HARNESS_PASS`, `bash ./init.sh` `100/100`)**:
+  - Eliminadas todas las ramas comodín, heurísticas por palabras de ubicación/dirección/notas e hidratación artificial de `pickupEventId` en `server/services/sales/standPickupFilterService.js` (`78L <= 240L`, `buildUnassignedStandPickupBranches` retorna `[]`, `matchesUnassignedStandPickup` retorna `false` y `enrichStandSale` retorna `s` sin alterar `pickupEventId` en `balanceDue > 0`) y `server/services/sales/saleKpiService.js` (`480L <= 520L`), dejando `where.OR` con **exactamente 3 ramas estrictas** para stands físicos (`eventId`, `{ pickupEventId: eventId, balanceDue: { gt: 0 } }` y liquidados `[SALDO]`) mientras `evt-ventas-redes-online` conserva su visibilidad completa de pendientes históricos (`isHistoricalPendingOnly: true`).
+  - Endurecido `requireEventAccess` en `server/middleware/authMiddleware.js` (`218L <= 240L`) retirando la excepción `(!sale.pickupEventId && sale.orderType === 'REDES_PERSONALIZADO')` y devolviendo `HTTP 403` si un `VENDEDOR` de stand intenta acceder a una venta que no pertenece ni a su `eventId`, ni a su `pickupEventId`, ni a su `sellerId`.
+  - Restaurado el aislamiento estricto en `src/utils/counterSalesFilter.js` (`160L <= 180L`) y `src/components/manual-sale/hooks/useRemoteSaleForm.js` (`327L <= 350L`): `partitionEventSalesForPos` acepta en `pendingSales` de stands físicos únicamente `s.pickupEventId === eventId || s.eventId === eventId`; `resolveRemoteStandPickup` asigna `effectivePickupEventId` únicamente en `deliveryMethod === 'RETIRO_EVENTO'` con stand seleccionado explícitamente y retorna siempre `null` en `ENVIO_COURIER` y `PUNTO_VENTA`; preservado intacto el selector explícito en `OrderDeliveryModal.jsx` + `updateOrderDeliveryRecord`.
+  - Actualizadas las suites `tests/sales/pending-balance-stand-pickup-visibility.test.js` y `tests/sales/counter-sales-pending-balance-segregation.test.js` (`65/65 PASS` en suites dirigidas, `266/266` unit tests PASS, `0` riesgo sobre datos de ventas).
+
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..032` en `done`; `feat-033` declarada en `not-started`).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..033` en `done`).
 
 ### What's Next
-- Ejecutar **`feat-033`** (`not-started`, P0 — Aislamiento Estricto de Ventas con Saldo Pendiente en Stands Feriales por `pickupEventId === eventId`) en una sesión nueva bajo `WIP = 1` siguiendo `sprint-contract.md`.
+- Esperar nuevas instrucciones del usuario (o desplegar `feat-033` a producción cuando el usuario lo solicite explícitamente).
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).
@@ -213,19 +219,25 @@
   - Alternatives considered: (a) Ejecutar un script SQL que modifique o elimine registros `CashClosing` o `Sale` en PostgreSQL (descartado por directriz estricta de cero riesgo para los datos de ventas e inmutabilidad histórica); (b) Desactivar por completo el rollover post-cierre `D -> D + 1` (descartado porque rompería `feat-013` para ventas legítimas de último minuto tras cerrar caja).
   - Resolution: Se implementó `canDayClosingRolloverToNextDay(dayClosing, rawDaySales)` en `EventSalesModal.jsx` (`375L <= 380L`), `saleKpiService.js` (`514L <= 520L`) y `midnightClosingService.js` (`189L <= 200L`), exigiendo que un cierre solo pueda desplazar ventas post-cierre a `D + 1` si es `DIARIO` (no `AUTOMATICO_MEDIANOCHE`), ocurrió después de ventas reales del día (`preClosingCount > 0`), las ventas previas al cierre representan la jornada principal (`preClosingCount >= postClosingCount`), y el cierre no consolidó ya todas las ventas o el monto total del día (`totalSalesCount < rawDaySales.length` y `grossTotal < rawDayTotal`).
 
+- **Aislamiento Estricto por `pickupEventId === eventId` frente a Heurísticas por Texto en Stands Feriales (`feat-033` — Implementado en `sesion-048`)**:
+  - Context: Las ramas comodín (`PUNTO_VENTA`, `RETIRO_EVENTO`, `Stand` con `pickupEventId: null`), la búsqueda por keywords de ubicación/dirección/notas y la auto-asignación silenciosa en `resolveRemoteStandPickup` introducidas en `feat-032` filtraban todos los pedidos con saldo pendiente hacia el evento físico activo (`Interfer`).
+  - Alternatives considered: (a) Mantener una lista más larga de stopwords en `extractStandSearchKeywords` (descartado porque cualquier heurística sobre texto libre puede generar falsos positivos entre direcciones de envíos generales y nombres/ubicaciones de ferias); (b) Ocultar los pedidos históricos de días previos en `evt-ventas-redes-online` (descartado porque `VENDEDOR_REDES` sí requiere ver todos sus pedidos con saldo en su propio canal digital).
+  - Resolution: Se impuso el invariante de asignación 100% explícita en los 3 niveles (consulta Prisma `where.OR` de exactamente 3 ramas en `saleKpiService.js`, autorización `HTTP 403` en `requireEventAccess`, y doble defensa + asignación explícita solo bajo `RETIRO_EVENTO` en `counterSalesFilter.js` / `useRemoteSaleForm.js`), conservando `OrderDeliveryModal.jsx` + `updateOrderDeliveryRecord` para reasignaciones explícitas posteriores desde Seguimiento y la visibilidad completa del canal digital `evt-ventas-redes-online`.
+
 ## Files Modified This Session
-- `src/components/events/modals/EventSalesModal.jsx` — Incorporado `canDayClosingRolloverToNextDay` y pre-agrupación `rawSalesByDate` para impedir que cierres matutinos o sobrescritos fusionen jornadas completas en `D + 1` (`375L <= 380L`, `0 CRLF`).
-- `server/services/sales/saleKpiService.js` — Exportado `canDayClosingRolloverToNextDay` e integrado en `resolveStandShiftWindow` con `findStandRawDaySales` (`514L <= 520L`, `0 CRLF`).
-- `server/services/sales/midnightClosingService.js` — Integrado `canDayClosingRolloverToNextDay` en `runMidnightClosingAudit` (`189L <= 200L`, `0 CRLF`).
-- `tests/events/event-full-jornadas-and-accurate-totals.test.js` y `tests/sales/daily-shift-closing-rollover.test.js` — Añadidas pruebas de regresión del escenario Cayalá (`2026-11-14` Sábado 14 `Q 6,409` y `2026-11-15` Domingo 15 `Q 6,500` separados en 2 jornadas independientes sin fusionarse en `Q 12,909`) (`0 CRLF`).
-- `feature_list.json`, `sprint-contract.md`, `progress.md` y `session-handoff.md` — Cierre certificado de `feat-031` (`WIP = 0`, `0 CRLF`).
+- `server/services/sales/standPickupFilterService.js` — Retiradas heurísticas de texto, ramas comodín e hidratación artificial de `pickupEventId` (`78L <= 240L`, `0 CRLF`).
+- `server/services/sales/saleKpiService.js` — Restaurado `where.OR` estrictamente con 3 ramas para stands físicos y preservado el canal digital `evt-ventas-redes-online` (`480L <= 520L`, `0 CRLF`).
+- `server/middleware/authMiddleware.js` — Retirada la excepción permisiva para `pickupEventId: null` y agregado retorno explícito `HTTP 403` ante acceso a ventas ajenas en `requireEventAccess` (`218L <= 240L`, `0 CRLF`).
+- `src/utils/counterSalesFilter.js` y `src/components/manual-sale/hooks/useRemoteSaleForm.js` — Restringido `pendingSales` en stands físicos a `pickupEventId === eventId || eventId === eventId` y `resolveRemoteStandPickup` exclusivamente a selección explícita bajo `RETIRO_EVENTO` (`160L <= 180L` y `327L <= 350L`, `0 CRLF`).
+- `tests/sales/pending-balance-stand-pickup-visibility.test.js` y `tests/sales/counter-sales-pending-balance-segregation.test.js` — Actualizadas pruebas de regresión de aislamiento estricto (`65/65 PASS`, `0 CRLF`).
+- `feature_list.json`, `sprint-contract.md`, `progress.md` y `session-handoff.md` — Cierre certificado de `feat-033` (`WIP = 0`, `0 CRLF`).
 
 ## Verification Evidence
-- [x] `node --test tests/events/event-full-jornadas-and-accurate-totals.test.js tests/sales/daily-shift-closing-rollover.test.js tests/events/events-clean-view-and-modal-radar.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js tests/adversarial/surgery-053-multi-event-radar-contracts.test.js tests/adversarial/surgery-058-accounting-transparency-and-breakdown.test.js tests/adversarial/surgery-065-events-compact-cards-and-back-navigation.test.js` -> `Exit code 0 (67/67 PASS across 28 suites in 341.18ms)`.
-- [x] `npm run harness:check` -> `status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 34.32s (check-architecture PASS, validate-harness 100/100, 205 secrets OK, 293 JS syntax OK, 13/13 zero-trust, 265/265 unit tests across 109 suites PASS, vite build 1575 modules PASS)`.
+- [x] `node --test tests/sales/pending-balance-stand-pickup-visibility.test.js tests/sales/counter-sales-pending-balance-segregation.test.js tests/adversarial/surgery-056-permanent-pos-and-pickup-accounting.test.js tests/sales/daily-shift-closing-rollover.test.js tests/adversarial/m4-closing-immutability-thumbnails.test.js` -> `Exit code 0 (65/65 PASS across 20 suites in 453.81ms)`.
+- [x] `npm run harness:check` -> `status HARNESS_PASS, framework STAND-IA-UNIFIED-HARNESS in 37.83s (check-architecture PASS, validate-harness 100/100, 206 secrets OK, 295 JS syntax OK, 13/13 zero-trust, 266/266 unit tests across 109 suites PASS, vite build 1575 modules PASS)`.
 - [x] `bash ./init.sh` -> `Exit code 0 (CLEAN STATE, Overall: 100/100, 25/25 PASS)`.
 - [x] `bash scripts/check-architecture.sh` -> `Exit code 0 (0 violations)`.
 - [x] `node scripts/validate-harness.mjs --min-score 100` -> `Overall: 100/100 (25/25 PASS, WIP = 0 <= 1, sequential DAG valid)`.
 
 ## Notes for Next Session
-1. Todas las tareas declaradas en `feature_list.json` (`feat-000..031`) están en estado `"done"` y verificadas con `Overall: 100/100`.
+1. Todas las tareas declaradas en `feature_list.json` (`feat-000..033`) están en estado `"done"` y verificadas con `Overall: 100/100`.

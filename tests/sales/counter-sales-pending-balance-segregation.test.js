@@ -229,6 +229,56 @@ describe('🧾 Segregación Estricta de Ventas de Mostrador vs Con Saldo (feat-0
       assert.strictEqual(defaultSales.length, 2);
       assert.strictEqual(pendingSales.length, 2);
     });
+
+    it('1.5. En un stand físico (feat-033), excluye estrictamente pedidos con saldo pendiente que tengan pickupEventId: null', () => {
+      const unassignedSales = [
+        ...sampleSales,
+        {
+          id: 'sale-redes-courier-null',
+          saleNumber: 'VENT-0090',
+          status: 'EN_PROCESO',
+          orderType: 'REDES_PERSONALIZADO',
+          eventId: 'evt-ventas-redes-online',
+          pickupEventId: null,
+          deliveryMethod: 'ENVIO_COURIER',
+          sellerId: 'usr-redes-1',
+          totalAmount: 180,
+          depositAmount: 80,
+          balanceDue: 100,
+        },
+        {
+          id: 'sale-redes-pv-null',
+          saleNumber: 'VENT-0091',
+          status: 'EN_PROCESO',
+          orderType: 'REDES_PERSONALIZADO',
+          eventId: 'evt-ventas-redes-online',
+          pickupEventId: null,
+          deliveryMethod: 'PUNTO_VENTA',
+          sellerId: 'usr-redes-1',
+          totalAmount: 120,
+          depositAmount: 40,
+          balanceDue: 80,
+        },
+      ];
+
+      const { pendingSales, defaultSales } = partitionEventSalesForPos({
+        sales: unassignedSales,
+        eventId: standEventId,
+        user: sellerA,
+        isVendedor: true,
+        isSuperAdmin: false,
+      });
+
+      assert.deepStrictEqual(
+        pendingSales.map((s) => s.saleNumber),
+        ['VENT-0004'],
+        'En Con Saldo de un stand físico solo deben aparecer pedidos con pickupEventId === eventId (jamás pickupEventId: null)'
+      );
+      assert.ok(
+        !defaultSales.some((s) => s.saleNumber === 'VENT-0090' || s.saleNumber === 'VENT-0091'),
+        'Ningún pedido con pickupEventId: null debe filtrarse en defaultSales'
+      );
+    });
   });
 
   describe('2. Presentación por Valor del Saldo Cobrado en Mostrador (resolveStandSaleDisplay)', () => {
@@ -357,6 +407,7 @@ describe('🧾 Segregación Estricta de Ventas de Mostrador vs Con Saldo (feat-0
         });
 
         assert.ok(Array.isArray(capturedWhere?.OR), 'Debe construir cláusula OR para stand físico');
+        assert.strictEqual(capturedWhere.OR.length, 3, 'Un stand físico debe construir exactamente 3 ramas OR estrictas');
         assert.strictEqual(capturedWhere.OR[2].balanceDue?.lte, 0, 'La rama 3 debe exigir balanceDue <= 0');
 
         // VENT-0004 fue cobrada a las 16:30 UTC (más reciente que VENT-0100 a las 15:00 UTC)
