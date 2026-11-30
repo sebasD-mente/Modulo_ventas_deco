@@ -13,9 +13,12 @@ import {
   DollarSign,
   CheckCircle2,
 } from 'lucide-react';
+import { resolveOrderItemVisuals } from '../../utils/posterSizeDisplay.js';
+
+const INLINE_ITEMS_PREVIEW_LIMIT = 4;
 
 export default function OrderTrackingCard({ order, onOpenPayment, onOpenDelivery }) {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [showAllItems, setShowAllItems] = useState(false);
 
   const balanceDue = Number(order.balanceDue || 0);
   const totalAmount = Number(order.totalAmount || 0);
@@ -31,6 +34,8 @@ export default function OrderTrackingCard({ order, onOpenPayment, onOpenDelivery
 
   // 2. Badge Taller (derivado de los ítems)
   const items = order.items || [];
+  const visibleItems = showAllItems ? items : items.slice(0, INLINE_ITEMS_PREVIEW_LIMIT);
+  const hiddenItemsCount = Math.max(0, items.length - INLINE_ITEMS_PREVIEW_LIMIT);
   const allPrinted = items.length > 0 && items.every((it) => it.productionStatus === 'IMPRESO');
   const anyInProduction = items.some((it) => it.productionStatus === 'A_PRODUCCION');
   let workshopBadge = { label: '⏳ PENDIENTE TALLER', color: 'bg-neutral-900 text-neutral-400 border-neutral-800' };
@@ -112,7 +117,7 @@ export default function OrderTrackingCard({ order, onOpenPayment, onOpenDelivery
           <div className="flex items-start gap-1.5 text-neutral-300">
             <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
             <span className="leading-snug">
-              {order.deliveryMethod === 'PUNTO_VENTA'
+              {order.deliveryMethod === 'PUNTO_VENTA' || order.deliveryMethod === 'RETIRO_EVENTO'
                 ? `Retiro en feria: ${order.pickupEvent?.name || 'Stand'}`
                 : `${order.customer?.deliveryAddress || 'Dirección no indicada'}, ${order.customer?.municipality || ''} ${order.customer?.department || ''}`}
             </span>
@@ -120,9 +125,71 @@ export default function OrderTrackingCard({ order, onOpenPayment, onOpenDelivery
         </div>
       </div>
 
-      {/* Resumen Financiero y Botón de Desglose de Obras */}
-      <div className="flex items-center justify-between text-xs pt-1">
-        <div className="flex items-center gap-3">
+      {/* Diseños y Tamaños Comprados (Siempre Visibles en la Tarjeta) */}
+      {items.length > 0 && (
+        <div data-testid="tracking-order-items" className="space-y-2">
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+            <span>Diseños y Tamaños ({items.length} {items.length === 1 ? 'obra' : 'obras'})</span>
+          </div>
+          <div className="space-y-1.5">
+            {visibleItems.map((it, idx) => {
+              const info = resolveOrderItemVisuals(it);
+              return (
+                <div
+                  key={it.id || idx}
+                  className="flex items-start justify-between gap-2.5 p-2.5 bg-neutral-950 rounded-xl border border-neutral-900 text-xs"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <div className="w-10 h-10 rounded-lg bg-neutral-900 border border-neutral-800 overflow-hidden shrink-0 flex items-center justify-center">
+                      {info.imageUrl ? (
+                        <img src={info.imageUrl} alt={info.displayTitle} className="w-full h-full object-cover" />
+                      ) : (
+                        <Package className="w-4 h-4 text-neutral-600" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="font-bold text-white leading-snug line-clamp-2 break-words">
+                        <span className="text-neutral-400 font-mono mr-1">{info.quantity}x</span>
+                        <span>{info.displayTitle}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          data-testid="tracking-item-size-badge"
+                          className="px-2 py-0.5 rounded-md bg-neutral-900 border border-neutral-700 text-white font-semibold text-[11px] shrink-0"
+                        >
+                          {info.sizeDisplayText}
+                        </span>
+                        {info.materialLabel && (
+                          <span className="px-2 py-0.5 rounded-md bg-neutral-900/70 border border-neutral-800 text-neutral-300 text-[10px] font-medium shrink-0">
+                            {info.materialLabel}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-neutral-900 border border-neutral-800 text-neutral-300 shrink-0">
+                    {info.productionStatus}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          {hiddenItemsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAllItems((prev) => !prev)}
+              className="w-full min-h-[44px] px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-neutral-300 hover:text-white bg-neutral-950 hover:bg-neutral-900 border border-neutral-800 rounded-xl transition-colors cursor-pointer"
+            >
+              <span>{showAllItems ? 'Mostrar menos obras' : `Ver ${hiddenItemsCount} ${hiddenItemsCount === 1 ? 'obra más' : 'obras más'} (${items.length} en total)`}</span>
+              {showAllItems ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Resumen Financiero */}
+      <div className="flex items-center justify-between text-xs pt-1 flex-wrap gap-2">
+        <div className="flex items-center gap-3 flex-wrap">
           <div>Total: <strong className="text-white font-mono">Q {totalAmount.toFixed(2)}</strong></div>
           <div>Anticipo: <strong className="text-emerald-400 font-mono">Q {depositAmount.toFixed(2)}</strong></div>
           {balanceDue > 0 ? (
@@ -131,14 +198,6 @@ export default function OrderTrackingCard({ order, onOpenPayment, onOpenDelivery
             <div className="text-emerald-400 font-bold flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Solventado</div>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => setIsExpanded(!isExpanded)}
-          className="min-h-[44px] px-3 flex items-center gap-1 text-xs text-neutral-400 hover:text-white rounded-lg hover:bg-neutral-900 transition-colors cursor-pointer"
-        >
-          <span>{items.length} {items.length === 1 ? 'obra' : 'obras'}</span>
-          {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-        </button>
       </div>
 
       {/* Historial de Trazabilidad Forense (Quién cobró saldo, quién entregó) */}
@@ -166,34 +225,6 @@ export default function OrderTrackingCard({ order, onOpenPayment, onOpenDelivery
               <ExternalLink className="w-3 h-3" />
               <span>Boleta #{idx + 1} ({p.method})</span>
             </a>
-          ))}
-        </div>
-      )}
-
-      {/* Lista Desplegable de Obras del Pedido */}
-      {isExpanded && (
-        <div className="space-y-2 pt-2 border-t border-neutral-900">
-          {items.map((it) => (
-            <div key={it.id} className="flex items-center justify-between gap-2 p-2 bg-neutral-950 rounded-xl border border-neutral-900 text-xs">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-10 h-10 rounded-lg bg-neutral-900 border border-neutral-800 overflow-hidden shrink-0 flex items-center justify-center">
-                  {it.customImageUrl ? (
-                    <img src={it.customImageUrl} alt={it.description} className="w-full h-full object-cover" />
-                  ) : (
-                    <Package className="w-4 h-4 text-neutral-600" />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <div className="font-bold text-white truncate">{it.description}</div>
-                  <div className="text-[11px] text-neutral-400">
-                    Cant: {it.quantity} • {it.customDimensions || it.material || 'Estándar'}
-                  </div>
-                </div>
-              </div>
-              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-neutral-900 border border-neutral-800 text-neutral-300 shrink-0">
-                {it.productionStatus}
-              </span>
-            </div>
           ))}
         </div>
       )}

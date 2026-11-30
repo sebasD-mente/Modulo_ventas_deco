@@ -1,30 +1,30 @@
 # Session Handoff
 
 ## Current Objective
-- **Goal:** Completada y certificada **`feat-034`** (`done`, `P1`) en Modo Diario Ágil (`WIP = 1 -> 0`): en el listado inferior **"Ventas de Hoy"** de Nueva Venta de un evento ferial, cualquier vendedor asignado al stand visualiza ahora todas las ventas cobradas durante el día en ese mismo evento (incluyendo las de sus compañeros con el nombre del vendedor visible para controlar el stock disponible), sin mezclar jamás ventas de otros eventos ni ventas de redes sociales y protegiendo la edición por propietario con etiqueta neutra `Solo lectura`.
-- **Current status:** `clean-state` (`WIP = 0`; `feat-000..034` en `done`; `Overall: 100/100`; `HARNESS_PASS`).
-- **Branch / commit:** `main` (lista para despliegue o siguiente requerimiento del usuario, `0 CRLF`, `0` cambios en backend/BD).
+- **Goal:** Completada y certificada **`feat-035`** (`done`, `P1`) — Visualización directa de los diseños y tamaños comprados (miniatura, cantidad, nombre limpio, badge de tamaño exacto con dimensiones, material y estado de producción) en cada tarjeta de la ventana de **Seguimiento de Pedidos** (`OrderTrackingCard.jsx`), sin requerir expandir manualmente y con proyección de catálogo (`product.imageUrl`) en `orderTrackingService.js`. Lista para despliegue a producción (`feat-033`, `feat-034` y `feat-035`) con verificación 100% solo-lectura.
+- **Current status:** `clean-state` (`WIP = 0`; `feat-000..035` en `done`; `Overall: 100/100`; `HARNESS_PASS`).
+- **Branch / commit:** `main` (`0 CRLF`, `0` cambios en `prisma/schema.prisma`, `0` riesgo sobre datos de producción).
 
 ## Completed This Session
-- [x] Ejecutado el Startup Workflow completo (`pwd`, `AGENTS.md`, `progress.md`, `session-handoff.md`, `feature_list.json`, `git log`, `bash ./init.sh` `100/100`).
-- [x] Implementada y verificada **`feat-034`** bajo `WIP = 1` con **cero cambios en backend (`server/`) ni `prisma/schema.prisma`**:
-  1. `src/utils/counterSalesFilter.js` (`159L <= 180L`, `0 CRLF`): en `partitionEventSalesForPos` para stands físicos (`isStandPos === true`), eliminada la restricción por `sellerId === user.id` y `didSellerCollectStandBalance(s, user)` en `defaultSales` para compartir todas las ventas cobradas hoy en ese mismo evento (`!isRemoteOrder && (!s.eventId || s.eventId === eventId)` y retiros liquidados en ese mismo stand hoy), manteniendo exclusión estricta de otros eventos, ventas de redes no liquidadas y órdenes con `balanceDue > 0`, preservando `pendingSales` (`feat-033`) y `didSellerCollectStandBalance`, y exportando `canUserEditStandSale(sale, { user, isSuperAdmin })`.
-  2. `src/components/RecentSalesList.jsx` (`234L <= 240L`, `0 CRLF`): cableados `currentUser={user}` e `isSuperAdmin={isSuperAdmin}` hacia `RecentSaleRow`, preservando `Ventas de Hoy ({defaultSales.length})` y el botón único `⏳ Con Saldo ({pendingCount})`.
-  3. `src/components/sales/RecentSaleRow.jsx` (`254L <= 260L`, `0 CRLF`): incorporado badge neutro compacto `Vendedor: {sale.seller.fullName}` y protección de edición `isSaleEditableInOpenShift(sale, standEventId) && canUserEditStandSale(sale, { user: currentUser, isSuperAdmin })`, mostrando `Solo lectura` en ventas de otros compañeros del turno abierto y conservando intactos `Cerrada`, `Liquidada`, `↪ Jornada siguiente`, `ImageIcon`, `min-h-[44px]` y desgloses de pago/envío/descuento.
-  4. `tests/sales/counter-sales-pending-balance-segregation.test.js`: ampliada la cobertura para visibilidad compartida en el mismo evento, exclusión de otros eventos/redes no liquidadas/`balanceDue > 0`, `canUserEditStandSale`, `didSellerCollectStandBalance`, contratos de `RecentSalesList`/`RecentSaleRow` y techos de líneas/CRLF (`77/77 PASS` en suites dirigidas, `266/266` unit tests PASS, `npm run harness:check` `HARNESS_PASS`, `bash ./init.sh` `100/100`).
+- [x] Declaradas en el arnés **`feat-033`** (aislamiento estricto de `⏳ Con Saldo` por `pickupEventId === eventId`) y **`feat-034`** (visibilidad compartida de ventas del día entre vendedores del mismo stand) para su ejecución previa.
+- [x] Declarada, implementada y certificada **`feat-035`** bajo `WIP = 1 -> 0`:
+  1. `src/utils/posterSizeDisplay.js` (`128L <= 140L`, Capa 1 `utils`, `0` imports superiores): extracción determinista de títulos limpios, tallas canónicas con medidas (`Mini · 14×21 cm` .. `Gigante · 60×100 cm`), medidas personalizadas con decimales (`42.2 x 30 cm`), respaldo por precio oficial, material legible y miniatura (`customImageUrl || product.imageUrl`).
+  2. `server/services/sales/orderTrackingService.js` (`210L <= 240L`): añadidos `isCustom: true` y `product: { select: { id, name, sku, imageUrl } }` en `items.select` de `queryOrderTrackingList`.
+  3. `src/components/orders/OrderTrackingCard.jsx` (`270L <= 270L`): sección siempre visible **`Diseños y Tamaños`** (`data-testid="tracking-order-items"`) con badge `data-testid="tracking-item-size-badge"`, `line-clamp-2 break-words`, hasta 4 ítems inline y botón accesible `min-h-[44px]` para expandir pedidos > 4 obras.
+  4. `tests/orders/order-tracking-items-designs-sizes.test.js`: `29/29 PASS` con suites dirigidas, `266/266` unit tests PASS, `npm run harness:check` `HARNESS_PASS`, `bash ./init.sh` `100/100`.
 
 ## Blockers / Risks
-- Ninguno activo (`0` lectura de `.env`; `0` cambios en `server/` ni `prisma/schema.prisma`; `0` riesgo sobre registros de ventas; `Overall: 100/100`).
+- Ninguno activo (`0` lectura de `.env`; `0` cambios en `prisma/schema.prisma`; `0` escritura/alteración en producción).
 
 ## Files Touched
-- `src/utils/counterSalesFilter.js`
-- `src/components/RecentSalesList.jsx`
-- `src/components/sales/RecentSaleRow.jsx`
-- `tests/sales/counter-sales-pending-balance-segregation.test.js`
+- `src/utils/posterSizeDisplay.js`
+- `server/services/sales/orderTrackingService.js`
+- `src/components/orders/OrderTrackingCard.jsx`
+- `tests/orders/order-tracking-items-designs-sizes.test.js`
 - `feature_list.json`
 - `sprint-contract.md`
 - `progress.md`
 - `session-handoff.md`
 
 ## Recommended Next Step
-- Desplegar `feat-034` a producción si el usuario lo solicita o registrar la siguiente mejora funcional en `feature_list.json` bajo `WIP = 1`.
+- Ejecutar `npm run deploy` para subir `feat-033..035` a `https://ventas.decovintage.online` y verificar el despliegue únicamente con consultas **solo-lectura** (`GET`), dejando intactos todos los datos del evento en vivo.

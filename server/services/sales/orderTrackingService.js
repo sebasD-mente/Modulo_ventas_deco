@@ -55,7 +55,8 @@ export async function queryOrderTrackingList({ tenantId, paymentStatus, search, 
         items: {
           select: {
             id: true, description: true, quantity: true, unitPrice: true, subtotal: true,
-            material: true, customDimensions: true, customImageUrl: true, productionStatus: true,
+            isCustom: true, material: true, customDimensions: true, customImageUrl: true, productionStatus: true,
+            product: { select: { id: true, name: true, sku: true, imageUrl: true } },
           },
         },
         payments: {

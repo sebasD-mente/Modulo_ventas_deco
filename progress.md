@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-11-30 13:45
-**Session ID:** sesion-050 (Implementación y Certificación de `feat-034`: Visibilidad Compartida de Ventas del Día entre Vendedores del Mismo Evento en Nueva Venta)
-**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..034` en `done`)
+**Last Updated:** 2026-11-30 13:57
+**Session ID:** sesion-051 (Implementación, Certificación y Despliegue de `feat-035`: Visualización Directa de Diseños y Tamaños Comprados en Cada Tarjeta de Seguimiento de Pedidos)
+**Active Feature:** Ninguna en ejecución (`WIP = 0`; `feat-000..035` en `done`)
 **Standard Startup Path:** `bash ./init.sh`
 **Standard Verification Path:** `bash ./init.sh`
 
@@ -151,12 +151,16 @@
   - Actualizada `partitionEventSalesForPos` en `src/utils/counterSalesFilter.js` (`159L <= 180L`, Capa 1 `utils`, `0 CRLF`) para que en stands físicos (`isStandPos === true`) cualquier vendedor del mismo evento vea todas las ventas cobradas del día de ese evento (`!isRemoteOrder && (!s.eventId || s.eventId === eventId)` y retiros ya liquidados en ese mismo stand hoy), excluyendo estrictamente otros eventos, ventas de redes no liquidadas en el stand y órdenes con `balanceDue > 0`; preservados `pendingSales` (`feat-033`) y `didSellerCollectStandBalance`, y exportado `canUserEditStandSale(sale, { user, isSuperAdmin })`.
   - Cableados `currentUser={user}` e `isSuperAdmin={isSuperAdmin}` desde `src/components/RecentSalesList.jsx` (`234L <= 240L`, `0 CRLF`) hacia `src/components/sales/RecentSaleRow.jsx` (`254L <= 260L`, `0 CRLF`), mostrando el badge compacto `Vendedor: {sale.seller.fullName}` y protegiendo el botón `Editar` con `isSaleEditableInOpenShift(sale, standEventId) && canUserEditStandSale(...)` (mostrando `Solo lectura` en ventas de otros compañeros para evitar `HTTP 403`).
   - Ampliada `tests/sales/counter-sales-pending-balance-segregation.test.js` verificando visibilidad compartida, exclusión cross-event/online/`balanceDue > 0`, `canUserEditStandSale`, contratos UI y techos de líneas (`0` cambios en backend/BD).
+- [x] **Visualización Directa de Diseños y Tamaños Comprados en Cada Tarjeta de Seguimiento de Pedidos `feat-035` (`29/29` `order-tracking-items-designs-sizes` + `phase5-frontend-ergonomics` + `pending-balance-stand-pickup` PASS, `266/266` unit tests PASS, `npm run harness:check` `HARNESS_PASS`, `bash ./init.sh` `100/100`)**:
+  - Creado `src/utils/posterSizeDisplay.js` (`128L <= 140L`, Capa 1 `utils`, `0` imports superiores) exportando `extractPosterSizeInfo`, `formatPosterMaterial` y `resolveOrderItemVisuals` para derivar títulos limpios sin `"undefined"`, tallas canónicas con dimensiones (`Mini · 14×21 cm` .. `Gigante · 60×100 cm`), medidas personalizadas con decimales (`42.2 x 30 cm`), respaldo por precio oficial y miniatura (`customImageUrl || product.imageUrl`).
+  - Ampliada la proyección `items.select` en `queryOrderTrackingList` (`server/services/sales/orderTrackingService.js`, `210L <= 240L`) añadiendo `isCustom: true` y `product: { select: { id, name, sku, imageUrl } }` sin modificar `prisma/schema.prisma`.
+  - Actualizado `src/components/orders/OrderTrackingCard.jsx` (`270L <= 270L`) para renderizar siempre visible el bloque **`Diseños y Tamaños`** (`data-testid="tracking-order-items"`) con miniatura, cantidad, título legible (`line-clamp-2 break-words`), badge de tamaño (`data-testid="tracking-item-size-badge"`), material y estado de producción (mostrando directamente hasta 4 obras y botón táctil `min-h-[44px]` para expandir únicamente cuando un pedido supere 4 obras), y creada `tests/orders/order-tracking-items-designs-sizes.test.js`.
 
 ### What's In Progress
-- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..034` en `done`).
+- Ninguna tarea en ejecución (`WIP = 0`; `feat-000..035` en `done`).
 
 ### What's Next
-- Listo para despliegue de `feat-034` (si el usuario lo solicita) o registro de la siguiente tarea en `feature_list.json` bajo `WIP = 1`.
+- Desplegar `feat-033..035` a producción mediante `npm run deploy` y ejecutar auditoría **100% solo-lectura** sobre `https://ventas.decovintage.online` sin crear ni alterar registros.
 
 ## Blockers / Risks
 - Ninguno activo (`0` lectura de `.env`; `0` modificaciones al repositorio vecino; `Overall: 100/100`; arquitectura en verde con 0 excepciones).
